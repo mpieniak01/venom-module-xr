@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "module_id": "xr",
+  "display_name": "Venom XR",
+  "backend": {
+    "router_import": "venom_module_xr.api.routes:router",
+    "module_api_version": "1.0.0",
+    "min_core_version": "1.6.0",
+    "data_policy": {
+      "storage_mode": "core_prefixed",
+      "mutation_guard": "core_environment_policy",
+      "state_files": []
+    }
+  },
+  "frontend": {
+    "nav_path": "/xr",
+    "feature_flag": "NEXT_PUBLIC_FEATURE_XR",
+    "nav_label": "Venom XR",
+    "nav_labels": {
+      "pl": "Venom XR",
+      "en": "Venom XR",
+      "de": "Venom XR"
+    },
+    "component_import": "../../../modules/venom-module-xr/web-next/page"
+  },
+  "enabled_by_default": false
+}
