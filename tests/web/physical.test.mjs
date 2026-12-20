@@ -11,7 +11,7 @@ test("physical pilot: neutral, variable throttle, brake, head and link loss", as
   const { physicalPilot, supervisor, superviseFrame, Simulator, SafetyGate } =
     await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
   const calls = [];
-  let time = 0, fail = false, failure, stopOk = true;
+  let time = 0, headPending = false, fail = false, failure, stopOk = true;
   globalThis.document = { documentElement: { lang: "pl" } };
   t.after(() => { delete globalThis.document; });
   t.mock.method(globalThis, "fetch", async (url, opts) => {
@@ -22,7 +22,7 @@ test("physical pilot: neutral, variable throttle, brake, head and link loss", as
     const body = JSON.parse(opts.body);
     calls.push(body);
     if (failure) throw failure;
-    return { ok: !fail, status: fail ? 409 : 200, json: async () => ({ token: "t", state: { neutral: "ready", hold: "held", move: "moving" }[body.intent] }) };
+    return { ok: !fail, status: fail ? 409 : 200, json: async () => ({ token: "t", head_pending: headPending, state: { neutral: "ready", hold: "held", move: "moving" }[body.intent] }) };
   });
   const pilot = physicalPilot("test");
   const sim = new Simulator(new SafetyGate());
@@ -56,8 +56,13 @@ test("physical pilot: neutral, variable throttle, brake, head and link loss", as
   await step(1,1);
   assert.equal(calls.at(-1), "stop");
   await step(); await step();
+  headPending = true;
   await step(0,0,0,0,1);
-  assert.ok(calls.at(-1).head > 400);
+  const target = calls.at(-1).head;
+  assert.ok(target > 400);
+  headPending = false;
+  await step();
+  assert.equal(calls.at(-1).head, target);
   await step();
   assert.equal(calls.at(-1).head, undefined);
   await step(.5,0,0,-1);

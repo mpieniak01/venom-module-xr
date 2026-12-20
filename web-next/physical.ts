@@ -94,10 +94,10 @@ export function physicalPilot(media: string) {
         }
         return stopped;
       }
-      const grant: Grant = await result.json();
+      const grant: Grant & { head_pending?: boolean } = await result.json();
       const expected = intent === "move" ? "moving" : intent === "hold" ? "held" : "ready";
       if (!grant.token || grant.state !== expected) throw Error();
-      if (requestedHead !== undefined && head === requestedHead) head = undefined;
+      if (!grant.head_pending && requestedHead !== undefined && head === requestedHead) head = undefined;
       accepted = active && intent === "move" ? requested : 0;
       return grant;
     } catch (error) {

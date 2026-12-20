@@ -467,6 +467,19 @@ def stream(rig, monkeypatch, api):
     return send
 
 
+def test_head_reports_busy_until_pose_can_be_queued(rig, stream):
+    pilot, _ = rig
+    token = stream().json()["token"]
+    token = stream(token, head=450).json()["token"]
+    reply = stream(token, head=500).json()
+    assert reply["head_pending"] is True
+    assert pilot.pending["position"] == 450
+    pilot.pending = None
+    accepted = stream(reply["token"], head=500).json()
+    assert not accepted.get("head_pending")
+    assert pilot.pending["position"] == 500
+
+
 def test_live_head_and_stale_sample(rig, stream):
     pilot, _ = rig
     assert stream(intent="move", direction="forward", speed=8).status_code == 409

@@ -54,7 +54,7 @@ const { outputFiles } = await build({
 const browser = await chromium.launch({args:["--enable-unsafe-swiftshader"]});
 try {
   for (const headset of [false, true]) {
-    const page = await browser.newPage({serviceWorkers:"block", viewport:{width:800, height:600}});
+    const page = await browser.newPage({serviceWorkers:"block", viewport:{width:640, height:480}});
     const calls = [];
     let reject = false;
     page.setDefaultTimeout(7500);
@@ -85,13 +85,19 @@ try {
     await button("Włącz kamerę Loony").click();
     await page.waitForFunction(() => document.querySelector("video")?.readyState >= 2);
     const drive = button(headset ? "Steruj Looną w VR" : "Steruj Looną z PC");
+    async function exitKeyboard() {
+      await page.keyboard.down("Escape");
+      await drive.waitFor();
+      await page.keyboard.up("Escape");
+    }
     await drive.waitFor();
     assert.equal(await page.locator("input[data-xr-physical]").count(), 0);
     await drive.evaluate(b => b.click());
     await delay(80);
     assert.equal(calls.length, 0);
     await drive.click();
-    await until(c => c?.token === "fixture");
+    // Allow software WebGL to warm up before the first non-neutral input.
+    await until(c => c?.token === "fixture" && c.frame >= 25);
     if (headset) {
       await page.evaluate(() => {
         const {left, right} = window.device.controllers;
@@ -118,11 +124,12 @@ try {
       await page.keyboard.down("w");
       await until(c => c?.speed === 40);
       await page.locator("[data-xr-gate]").filter({hasText:"Pilot przyjął ruch · 40/40"}).waitFor();
-      await page.keyboard.press("q");
+      await page.keyboard.down("q");
       await until(c => c === "stop");
+      await page.keyboard.up("q");
       await delay(300);
       assert.equal(calls.at(-1), "stop");
-      await page.keyboard.press("Escape");
+      await exitKeyboard();
     }
     await drive.waitFor();
     assert.equal(calls.at(-1), "stop");
@@ -139,7 +146,7 @@ try {
       await delay(300);
       await page.keyboard.up("u");
       await page.keyboard.up("w");
-      await page.keyboard.press("Escape");
+      await exitKeyboard();
       await drive.waitFor();
       assert.equal(calls.length, count);
       reject = true;
@@ -148,7 +155,7 @@ try {
       await delay(300);
       assert.equal(calls.length, count + 2);
       assert.equal(calls.at(-1), "stop");
-      await page.keyboard.press("Escape");
+      await exitKeyboard();
       await drive.waitFor();
       await page.getByRole("alert").filter({hasText:"HTTP 409"}).waitFor();
     }

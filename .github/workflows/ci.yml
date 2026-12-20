@@ -17,13 +17,13 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           repository: mpieniak01/venom-module-loona
-          ref: d90d8ef6adc9119302b4b914657721b4c207c1d4
+          ref: 29c9999dcdc128141b7f61b6dcc0162199be5cbf
           path: venom-module-loona
           persist-credentials: false
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           repository: mpieniak01/Venom
-          ref: 3e30f710f95c34e217a4320478b354e8706295a6
+          ref: 34b5e3682d523487245ba4aa33ee0e13e62149fc
           path: host
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -36,7 +36,7 @@ jobs:
       - name: Install pinned pilot and host test dependencies
         run: |
           python -m pip install . ../venom-module-loona \
-            "loona-robot[http] @ git+https://github.com/mpieniak01/Loona-Robot.git@0f8d9ec8fd0bf18e9823feb27a766884306b6829" \
+            "loona-robot[http] @ git+https://github.com/mpieniak01/Loona-Robot.git@62b23ba6dbd6293271f2dac29324ada9664d6dcc" \
             "httpx==0.28.1" "pydantic-settings==2.16.0" "pytest==9.0.3" "pytest-cov>=7,<8"
           python -m pip check
       - name: Verify XR and pilot together with in-memory transports
