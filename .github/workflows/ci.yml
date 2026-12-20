@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
         with:
           python-version: "3.14"
-      - run: npm install --no-save --ignore-scripts typescript@5 @types/react@19 react@19 react-dom@19 three@0.184 @types/three@0.184 @types/webxr esbuild@0.28 iwer@2.9.2 playwright@1.64.1
+      - run: npm install --no-save --ignore-scripts typescript@5 @types/react@19 @types/react-dom@19 react@19 react-dom@19 three@0.184 @types/three@0.184 @types/webxr esbuild@0.28 iwer@2.9.2 playwright@1.64.1
       - name: Install pinned pilot and host test dependencies
         run: |
           python -m pip install . ../venom-module-loona \
