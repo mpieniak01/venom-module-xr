@@ -1,8 +1,8 @@
-# Venom XR 0.3.0
+# Venom XR 0.4.0
 
-Opcjonalny moduł Venoma dla Meta Quest 3. Po rezerwacji pilota i uruchomieniu obrazu wybierz **Steruj Looną z PC** lub **Steruj Looną w VR**. Tryb fizyczny działa przez jedną sesję. Osobny przycisk symulacji uruchamia trening bez sterowania robotem. [Sterowanie na PC i w goglach, limity i wymagania](docs/phase-6b-6e.md).
+Opcjonalny moduł Venoma dla Meta Quest 3. Po rezerwacji pilota i uruchomieniu obrazu wybierz **Steruj Looną z PC** lub **Steruj Looną w VR**. Tryb fizyczny działa przez jedną sesję. Osobny przycisk symulacji uruchamia trening bez sterowania robotem. [Sterowanie na PC i w goglach, limity i wymagania](docs/phase-7.md).
 
-Do sterowania użyj Venom Loona 0.3.0 ze sterownikiem Loona-Robot 0.2.0. Zainstaluj też wersję Venoma z obsługą tras telemetrii i nadzoru XR. Starszy klient kamery może pokazywać obraz bez opcji jazdy.
+Do sterowania użyj Venom Loona 0.4.0 ze sterownikiem Loona-Robot 0.3.0. Zainstaluj też wersję Venoma z obsługą tras telemetrii i nadzoru XR. Starszy klient kamery może pokazywać obraz bez opcji jazdy.
 
 ## Zakładka w Venomie
 

@@ -1,4 +1,5 @@
 // Both entry paths, with a video canvas, IWER and an in-memory pilot. No network.
+import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
@@ -11,6 +12,10 @@ const fakeCamera = `
       this.notify = notify;
     }
     async start() {
+      if (window.pendingClose) {
+        this.notify({hasVideo:false, phase:"closed", issue:"stopping"});
+        return;
+      }
       const canvas = document.createElement("canvas");
       const ctx = canvas.getContext("2d");
       this.timer = setInterval(() => {
@@ -43,6 +48,16 @@ const { outputFiles } = await build({
   plugins: [{
     name: "fixture",
     setup(builder) {
+      // Replay exercises input, canvas HUD, video and the real control clock.
+      // Avoid software GPU stalls on CI. immersive.mjs covers stereo rendering.
+      if (process.argv.includes("--trace-course")) {
+        builder.onLoad({filter:/\/web-next\/scene\.ts$/}, async ({path}) => {
+          const source = await readFile(path, "utf8");
+          const draw = "renderer.render(scene, camera);";
+          assert.ok(source.includes(draw));
+          return {contents: source.replace(draw, "scene.updateMatrixWorld();"), loader:"ts"};
+        });
+      }
       builder.onResolve({filter:/loona-webrtc/}, args => ({path:args.path, namespace:"fixture"}));
       builder.onLoad({filter:/.*/, namespace:"fixture"}, () => ({contents:fakeCamera}));
     },
@@ -76,12 +91,29 @@ try {
       for (let i=0; i<100 && !predicate(calls.at(-1)); ++i) await delay(25);
       if (!predicate(calls.at(-1))) {
         const gate = await page.locator("[data-xr-gate]").allTextContents();
-        assert.fail(JSON.stringify({headset, gate, recent:calls.slice(-3)}));
+        const hud = await page.evaluate(() => window.hud?.["90,960"]);
+        assert.fail(JSON.stringify({headset, gate, hud, recent:calls.slice(-3)}));
       }
     }
     await page.goto("http://localhost:3300/xr" + (headset ? "?iwer" : ""));
+    if (headset) await page.evaluate(() => {
+      // Read the actual immersive HUD. The DOM gate only exists on desktop.
+      const fillText = CanvasRenderingContext2D.prototype.fillText;
+      window.hud = {};
+      CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+        if (this.canvas.width === 1536 && this.canvas.height === 992)
+          window.hud[x + "," + y] = text;
+        return fillText.call(this, text, x, y, ...rest);
+      };
+    });
     await page.addScriptTag({content:outputFiles[0].text});
     const button = name => page.getByRole("button", {name, exact:true});
+    await page.evaluate(() => { window.pendingClose = true; });
+    await button("Włącz kamerę Loony").click();
+    await page.getByText(/Loona nie potwierdziła zamknięcia/).first().waitFor();
+    assert.equal(await page.getByRole("button", {name:/Steruj Looną/}).count(), 0);
+    assert.deepEqual(calls, []);
+    await page.evaluate(() => { window.pendingClose = false; });
     await button("Włącz kamerę Loony").click();
     await page.waitForFunction(() => document.querySelector("video")?.readyState >= 2);
     const drive = button(headset ? "Steruj Looną w VR" : "Steruj Looną z PC");
@@ -99,14 +131,8 @@ try {
     // Allow software WebGL to warm up before the first non-neutral input.
     await until(c => c?.token === "fixture" && c.frame >= 25);
     if (headset) {
-      await page.evaluate(() => {
-        const {left, right} = window.device.controllers;
-        right.updateButtonValue("trigger", .5);
-        left.updateAxes("thumbstick", 0, -1);
-      });
-      await until(c => c?.speed === 20);
-      await page.evaluate(() => window.device.controllers.left.updateButtonValue("trigger", 1));
-      await until(c => c === "stop");
+      await driveCourse(page, calls, until);
+      if (process.argv.includes("--trace-course")) console.log("COURSE", JSON.stringify(calls));
       await page.evaluate(() => window.device.controllers.left.updateButtonValue("x-button", 1));
     } else {
       await page.keyboard.down("ArrowUp");
@@ -164,4 +190,72 @@ try {
   }
 } finally {
   await browser.close();
+}
+
+
+// One uninterrupted Quest session. Only the local canvas and intercepted pilot are used.
+async function driveCourse(page, calls, until) {
+  async function touch({ x = 0, y = 0, turn = 0, tilt = 0, gas = .5, brake = 0, center = 0 }) {
+    await page.evaluate(([x, y, turn, tilt, gas, brake, center]) => {
+      const {left, right} = window.device.controllers;
+      left.updateAxes("thumbstick", x, y);
+      right.updateAxes("thumbstick", turn, tilt);
+      right.updateButtonValue("trigger", gas);
+      right.updateButtonValue("thumbstick", center);
+      left.updateButtonValue("trigger", brake);
+    }, [x, y, turn, tilt, gas, brake, center]);
+  }
+
+  async function change(input, direction) {
+    const start = calls.length;
+    await touch(input);
+    await until(c => c?.direction === direction);
+    const segment = calls.slice(start);
+    const stop = segment.indexOf("stop");
+    const fresh = segment.findIndex((c, i) => i > stop && c?.intent === "neutral" && !c.token);
+    const first = segment.findIndex(c => c?.direction === direction);
+    assert.ok(stop >= 0 && fresh > stop && fresh < first, JSON.stringify(segment));
+    assert.ok(!segment.slice(stop + 1, first).some(c => c.intent === "move"));
+  }
+
+  await touch({y:-1});
+  await until(c => c?.direction === "forward" && c.speed === 20);
+  const start = calls.length - 1;
+  await touch({x:-.7, y:-1, gas:.75, tilt:-1});
+  await until(c => c?.steer < 0 && c.speed === 30 && c.head > 400);
+  await touch({x:.7, y:-1, tilt:1});
+  await until(c => c?.steer > 0 && c.speed === 20 && c.head < 400);
+  await touch({y:-1, center:1});
+  await until(c => c?.direction === "forward" && !c.steer && c.head === 400);
+  await touch({y:-1});
+  await delay(2600);
+  const hud = await page.evaluate(() => Object.values(window.hud));
+  for (const label of ["20 / 40", "Przód · prosto", "Kamera · cel", "400"])
+    assert.ok(hud.includes(label), JSON.stringify(hud));
+  const run = calls.slice(start);
+  assert.ok(run.length > 10 && run.every(c => c.direction === "forward"));
+  assert.ok(run.at(-1).frame > run[0].frame + 25);
+  console.log("OK sustained forward, both arcs and head up/down/center", run.length, "samples");
+
+  await change({x:-.7, y:1}, "backward");
+  assert.ok(calls.at(-1).steer < 0);
+  await touch({x:.7, y:1});
+  await until(c => c?.direction === "backward" && c.steer > 0);
+  await change({turn:-1}, "left");
+  await change({turn:1}, "right");
+  await touch({turn:1, brake:1});
+  await until(c => c === "stop");
+  await page.waitForFunction(() => window.hud["90,960"]?.includes("hamulec"));
+  const brake = calls.length;
+  await touch({turn:1});
+  await delay(400);
+  assert.ok(!calls.slice(brake).some(c => c.intent === "move"));
+  await touch({gas:0});
+  await until(c => c?.intent === "neutral" && c.token);
+  await page.waitForFunction(() => window.hud["90,960"]?.includes("Gotowy"));
+  await touch({y:-1});
+  await until(c => c?.direction === "forward");
+  await touch({gas:0, y:-1});
+  await until(c => c === "stop");
+  console.log("OK reverse arcs, both pivots, brake interlock, neutral rearm and throttle release");
 }

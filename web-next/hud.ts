@@ -244,20 +244,34 @@ export function drawHUD(
   }
   box(1144, 92, 360, 816, 18, "#132334");
   if (device) {
-    label(device.text.throttle, 1168, 142, 22, ice, true);
-    label(device.speed + " / 40", 1170, 270, 46, amber, true);
-    box(1170, 315, 304, 18, 8, "#183249");
-    if (device.speed) box(1170, 315, 304 * device.speed / 40, 18, 8, amber);
     const arc = device.steer < 0 ? "w lewo" : device.steer > 0 ? "w prawo" : "prosto";
-    const motion = device.direction === "forward" ? "Przód · " + arc
+    const motion = sim.transition ? "Zmiana kierunku"
+      : device.direction === "forward" ? "Przód · " + arc
       : device.direction === "backward" ? "Tył · " + arc
       : device.direction === "left" ? "Obrót w lewo"
       : device.direction === "right" ? "Obrót w prawo"
-      : sim.headActive ? "Kamera · " + (sim.pitch > 0 ? "góra" : sim.pitch < 0 ? "dół" : "środek")
-      : "Brak żądania jazdy";
-    label(motion, 1170, 382, 24, ice, true);
-    label("Limit 2 s", 1170, 423, 20, amber, true);
-    if (device.error) label(device.text.retry, 1170, 462, 19, "#ff918d", true);
+      : "Bez napędu";
+    const target = device.headPosition;
+    const accent = device.accepted && !sim.transition ? teal : amber;
+    label(device.text.throttle, 1168, 136, 21, muted, true);
+    label(device.speed + " / 40", 1168, 195, 46, accent, true);
+    box(1168, 218, 312, 12, 6, "#30465c");
+    if (device.speed) box(1168, 218, 312 * device.speed / 40, 12, 6, accent);
+    label(motion, 1168, 274, 26, ice, true);
+
+    // Servo setpoint, not degrees or feedback. The two travel ranges differ.
+    box(1160, 305, 328, 156, 16, "#091828");
+    label("Kamera · cel", 1178, 345, 21, muted, true);
+    label(String(target), 1406, 345, 26, teal, true);
+    const offset = (target - 400) / (target < 400 ? 100 : 150);
+    line(1184, 385, 1464, 385, "#385269");
+    line(1324, 374, 1324, 396, muted);
+    box(1316 + 140 * offset, 377, 16, 16, 8, teal);
+    label("Dół", 1177, 432, 19, muted);
+    label("Klik · 400", 1285, 432, 18, ice);
+    label("Góra", 1424, 432, 19, muted);
+    if (device.error) label(device.text.retry, 1168, 516, 19, "#ff918d", true);
+    else label("B   STOP        X   Wyjście", 1168, 516, 22, ice, true);
   } else {
     label("Pozycja w symulatorze", 1168, 142, 24, ice, true);
     box(1168, 166, 312, 312, 12, "#091828");
@@ -301,18 +315,23 @@ export function drawHUD(
       true,
     );
   }
-  const angle = Math.round(sim.pitch);
-  label(
-    sim.robot === "rider"
-      ? "Głowa   —"
-      : "Głowa   " + (angle > 0 ? "+" : "") + angle + "°",
-    1168,
-    757,
-    23,
-    ice,
-    true,
-  );
-  label(vr ? yaw + "° / " + pitch + "° VR" : "—", 1340, 757, 18, muted);
+  if (device) {
+    label("Lewy · jazda", 1168, 754, 19, muted, true);
+    label("Prawy · obrót", 1332, 754, 19, muted, true);
+  } else {
+    const angle = Math.round(sim.pitch);
+    label(
+      sim.robot === "rider"
+        ? "Głowa   —"
+        : "Głowa   " + (angle > 0 ? "+" : "") + angle + "°",
+      1168,
+      757,
+      23,
+      ice,
+      true,
+    );
+    label(vr ? yaw + "° / " + pitch + "° VR" : "—", 1340, 757, 18, muted);
+  }
   for (const [i, pad] of [input.left, input.right].entries()) {
     const pressure = Math.round((pad?.buttons[0]?.value || 0) * 100);
     const y = 808 + i * 57;
@@ -324,7 +343,20 @@ export function drawHUD(
     box(1168, y + 12, 312, 9, 4, "#30465c");
     if (pressure > 0) box(1168, y + 12, 3.12 * pressure, 9, 4, accent);
   }
-  label(device ? "Lewy  •  jazda i łuki" : "Lewy  •  jazda", 36, 960, 24, teal, true);
+  const status = vr
+    ? (instruction ?? sim.guard.status)
+    : live ? "Wybierz sterowanie lub symulację" : "Wejdź do VR, aby użyć Touch";
+  if (device) {
+    const stopped = !!device.error || status.startsWith("STOP");
+    const color = stopped ? "#ff918d" : device.accepted ? teal : amber;
+    box(32, 922, 1472, 56, 14, stopped ? "#381e2b" : "#132334");
+    box(54, 942, 16, 16, 8, color);
+    c.fillStyle = color;
+    c.font = "bold 28px Arial, sans-serif";
+    c.fillText(status, 90, 960, 1388);
+    return;
+  }
+  label("Lewy  •  jazda", 36, 960, 24, teal, true);
   label(
     sim.robot === "rider"
       ? "Prawy  •  obrót"
@@ -336,15 +368,12 @@ export function drawHUD(
     24,
     ice,
   );
-  const status = vr
-    ? (instruction ?? sim.guard.status)
-    : live ? "Wybierz sterowanie lub symulację" : "Wejdź do VR, aby użyć Touch";
   label(
     status,
     600,
     960,
     24,
-    status.startsWith("STOP") ? "#ff918d" : device && device.accepted ? teal : amber,
+    status.startsWith("STOP") ? "#ff918d" : amber,
     true,
   );
   label(vr ? "X   Wyjście" : "Tryb okna", 1294, 960, 24, ice);
