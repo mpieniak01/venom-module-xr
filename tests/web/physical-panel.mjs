@@ -54,7 +54,7 @@ const { outputFiles } = await build({
 const browser = await chromium.launch({args:["--enable-unsafe-swiftshader"]});
 try {
   for (const headset of [false, true]) {
-    const page = await browser.newPage({serviceWorkers:"block"});
+    const page = await browser.newPage({serviceWorkers:"block", viewport:{width:800, height:600}});
     const calls = [];
     let reject = false;
     page.setDefaultTimeout(7500);
@@ -74,7 +74,10 @@ try {
     });
     async function until(predicate) {
       for (let i=0; i<100 && !predicate(calls.at(-1)); ++i) await delay(25);
-      assert(predicate(calls.at(-1)), JSON.stringify(calls.slice(-3)));
+      if (!predicate(calls.at(-1))) {
+        const gate = await page.locator("[data-xr-gate]").allTextContents();
+        assert.fail(JSON.stringify({headset, gate, recent:calls.slice(-3)}));
+      }
     }
     await page.goto("http://localhost:3300/xr" + (headset ? "?iwer" : ""));
     await page.addScriptTag({content:outputFiles[0].text});
@@ -106,7 +109,12 @@ try {
       await page.keyboard.down("m");
       await until(c => c?.head === 400);
       await page.keyboard.up("m");
+      // Wait for a neutral sample after centering, then let the pilot see throttle
+      // before applying direction. Keyboard events can span different XR frames.
+      await until(c => c?.intent === "neutral" && c.head === undefined && c.token === "fixture");
+      await page.locator("[data-xr-gate]").filter({hasText:"Gotowy"}).waitFor();
       await page.keyboard.down("u");
+      await until(c => c?.intent === "hold");
       await page.keyboard.down("w");
       await until(c => c?.speed === 40);
       await page.locator("[data-xr-gate]").filter({hasText:"Pilot przyjął ruch · 40/40"}).waitFor();
