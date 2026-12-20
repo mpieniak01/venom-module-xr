@@ -1,4 +1,5 @@
 // Offline integration test. No network request reaches a robot or Venom.
+import { valid } from "../../scripts/telemetry.mjs";
 import { chromium } from "playwright";
 import { build } from "esbuild";
 import assert from "node:assert/strict";
@@ -26,9 +27,17 @@ try {
     errors.push(e.message);
     console.error(e.message);
   });
+  const records = [];
   await page.route("**/*", (route) => {
+    if (route.request().url() === "http://localhost:3318/xr/telemetry") {
+      records.push(route.request().postDataJSON());
+      return route.fulfill({ status: 204 });
+    }
     requests.push(route.request().url());
-    return route.fulfill({ contentType: "text/html", body: "<main></main>" });
+    return route.fulfill({
+      contentType: "text/html",
+      body: '<meta name="venom-xr-telemetry"><main></main>',
+    });
   });
   await page.goto("http://localhost:3318/xr");
   await page.addScriptTag({
@@ -87,6 +96,11 @@ try {
   await page.waitForFunction(() =>
     Array.from(window.labels).some((l) => l.endsWith(" m") && l !== "2.45 m"),
   );
+  const saved = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/xr/telemetry") &&
+      r.request().postDataJSON().event === "end",
+  );
   await page.evaluate(() =>
     window.device.controllers.left.updateButtonValue("x-button", 1),
   );
@@ -96,10 +110,27 @@ try {
       /Oba Touch ✓.*Obraz —.*Obraz i Touch razem —.*Ruch znacznika ✓.*Przycisk B ✓/,
     )
     .waitFor();
+  assert.equal((await saved).status(), 204);
+  assert(records.every(valid));
+  assert(records.some((r) => r.event === "start"));
+  assert(records.some((r) => r.event === "sample" && r.left && r.right));
+  assert(
+    records.some(
+      (r) => r.event === "end" && r.movement && r.stop && !r.combined,
+    ),
+  );
+  await page.reload();
+  assert.match(
+    await page.evaluate(() => localStorage.getItem("venom.xr.last.v1")),
+    /zakończona.*Oba Touch ✓/,
+  );
   assert.deepEqual(errors, []);
-  assert.deepEqual(requests, ["http://localhost:3318/xr"]);
+  assert.deepEqual(requests, [
+    "http://localhost:3318/xr",
+    "http://localhost:3318/xr",
+  ]);
   console.log(
-    "VR entered, both Touch controllers detected, simulation moved, X exited. Zero API calls.",
+    "VR entered, both Touch controllers detected, simulation moved, X exited. Telemetry saved. Zero robot API calls.",
   );
 } finally {
   await browser.close();

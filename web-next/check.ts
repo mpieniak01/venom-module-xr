@@ -1,14 +1,27 @@
 export class SessionCheck {
   private previous?: number;
   private lastFrame = -Infinity;
+  left = false;
+  right = false;
+  movingWithVideo = false;
+  jointSamples = 0;
+  frames = 0;
+  private lastSample = -Infinity;
   both = false;
   video = false;
   combined = false;
   movement = false;
   stop = false;
 
-  sample(time: number, frames: number | undefined, tracked: boolean) {
+  sample(
+    time: number,
+    frames: number | undefined,
+    tracked: boolean,
+    moving = false,
+  ) {
     this.both ||= tracked;
+    if (time - this.lastSample > 250) this.previous = undefined;
+    this.lastSample = time;
     if (
       frames === undefined ||
       this.previous === undefined ||
@@ -17,6 +30,9 @@ export class SessionCheck {
       this.lastFrame = -Infinity;
     } else if (frames > this.previous) {
       this.lastFrame = time;
+      this.frames += frames - this.previous;
+      if (tracked) this.jointSamples++;
+      this.movingWithVideo ||= tracked && moving;
       this.video = true;
       this.combined ||= tracked;
     }
@@ -26,11 +42,14 @@ export class SessionCheck {
 
   summary() {
     return Object.entries({
+      Lewy: this.left,
+      Prawy: this.right,
       "Oba Touch": this.both,
       Obraz: this.video,
       "Obraz i Touch razem": this.combined,
       "Ruch znacznika": this.movement,
       "Przycisk B": this.stop,
+      "Ruch przy obrazie": this.movingWithVideo,
     })
       .map(([label, seen]) => label + (seen ? " ✓" : " —"))
       .join("  ·  ");

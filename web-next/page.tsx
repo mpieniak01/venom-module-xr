@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LoonaMediaSession } from "../../venom-module-loona/web-next/lib/loona-webrtc";
+import { lastReport } from "./telemetry";
 import { Simulator } from "./controls";
 import { drawHUD, width, height, screen } from "./hud";
 
@@ -25,6 +26,7 @@ export default function XRPage() {
   const [support, setSupport] = useState("Sprawdzam WebXR…");
 
   useEffect(() => {
+    setReport(lastReport());
     let active = true;
     const probe = async (mode: XRSessionMode) =>
       !!(await navigator.xr?.isSessionSupported(mode).catch(() => false));

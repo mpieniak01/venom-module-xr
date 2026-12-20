@@ -1,5 +1,6 @@
 import { createServer, request } from "node:http";
 import { build } from "esbuild";
+import { collect } from "./telemetry.mjs";
 import { allowed } from "./policy.mjs";
 
 const bundle = await build({
@@ -16,7 +17,7 @@ const bundle = await build({
   platform: "browser",
 });
 const html =
-  '<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Venom XR · Loona</title><body style="margin:0;background:#040b14"><main></main><script src="/xr.js"></script></body></html>';
+  '<!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="venom-xr-telemetry" content="1"><title>Venom XR · Loona</title><body style="margin:0;background:#040b14"><main></main><script src="/xr.js"></script></body></html>';
 const host = "localhost:3318";
 const upstream = "http://127.0.0.1:3300";
 createServer((req, res) => {
@@ -33,6 +34,7 @@ createServer((req, res) => {
     (headers.origin && headers.origin !== "http://" + host)
   )
     return reject();
+  if (url === "/xr/telemetry") return void collect(req, res);
   if (method === "GET" && url === "/xr")
     return res
       .writeHead(200, { "Content-Type": "text/html; charset=utf-8" })

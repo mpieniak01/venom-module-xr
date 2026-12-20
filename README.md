@@ -25,7 +25,9 @@ Na komputerze z ADB wykonaj `adb -s SERIAL reverse tcp:3318 tcp:3318` dla swoich
 | B | Zatrzymanie symulacji. Nie zatrzymuje fizycznego robota |
 | X | Wyjście z VR |
 
-Po wyjściu z VR strona pokazuje wynik ostatniej sesji. ✓ oznacza wykrycie, a — brak potwierdzenia. Test jednoczesny wymaga przyrostu liczby klatek przy obu śledzonych kontrolerach. Po 1,5 s bez nowych klatek scena ukrywa obraz. Wynik znika po odświeżeniu strony.
+Po wyjściu z VR strona pokazuje wynik ostatniej sesji. ✓ oznacza wykrycie, a — brak potwierdzenia. Test jednoczesny wymaga przyrostu liczby klatek przy obu śledzonych kontrolerach. Po 1,5 s bez nowych klatek scena ukrywa obraz. Ostatni wynik pozostaje w localStorage dla danego adresu. W podglądzie USB serwer dodatkowo zapisuje historię w `~/.local/state/venom-xr/RRRR-MM-DD.jsonl` według UTC. Pliki pozostają do ręcznego usunięcia. Zapis obejmuje start, zmiany wykrycia, próbki co 5 sekund, widoczność i zakończenie. Nie zapisuje obrazu, dźwięku ani pozycji. Po przerwaniu połączenia USB w pliku może brakować końcówki sesji.
+
+Grupuj rekordy po `id` i wybieraj najwyższy `seq`. Flagi są narastające. `combined` wymaga nowej klatki z oboma śledzonymi kontrolerami, `jointSamples` liczy takie próbki, a `movingWithVideo` dodatkowo wymaga ruchu w symulacji. `frames` liczy przyrosty między próbkami oddalonymi o najwyżej 250 ms. Zakończenie potwierdza wyłącznie zdarzenie `end`.
 
 Po utracie śledzenia lub zatrzymaniu zwolnij spust i wciśnij go ponownie. Obraz z kamery jest płaski, wyświetlany na ekranie w przestrzeni VR. Klient multimediów Loony może przekazywać klatki do lokalnego backendu.
 
@@ -45,3 +47,5 @@ node tests/web/immersive.mjs
 cd ../..
 .venv/bin/python scripts/check_optional_modules_contracts.py --manifest modules/venom-module-xr/module.json
 ```
+
+Odczyt ostatniej sesji na komputerze bez dostępu do gogli wykonaj w katalogu modułu poleceniem `node scripts/last-session.mjs`.

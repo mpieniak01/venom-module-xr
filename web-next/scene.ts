@@ -1,3 +1,4 @@
+import { recorder } from "./telemetry";
 import { SessionCheck } from "./check";
 import * as THREE from "three";
 import { Simulator, hands } from "./controls";
@@ -54,6 +55,7 @@ export async function enter(
     lastHUD = -Infinity,
     closed = false,
     centered = false;
+  const log = recorder(check, video);
   function dispose() {
     if (closed) return;
     closed = true;
@@ -65,12 +67,13 @@ export async function enter(
     hud.dispose();
     feed.dispose();
     renderer.dispose();
-    onEnd(check.summary());
+    onEnd(log.finish());
   }
   session.addEventListener("end", () => queueMicrotask(dispose), {
     once: true,
   });
   session.addEventListener("visibilitychange", () => {
+    log.save(session.visibilityState === "visible" ? "visible" : "hidden");
     check.sample(0, undefined, false);
     sim.step({}, 0);
     previous = 0;
@@ -102,6 +105,8 @@ export async function enter(
           centered = true;
         }
       }
+      check.left ||= !!input.left;
+      check.right ||= !!input.right;
       if (input.left?.buttons[4]?.pressed) {
         void session.end();
         return;
@@ -130,7 +135,9 @@ export async function enter(
             ? quality.totalVideoFrames - quality.droppedVideoFrames
             : undefined,
           !!input.left && !!input.right,
+          sim.moving,
         );
+        log.save("sample");
         drawHUD(
           ctx,
           sim,
