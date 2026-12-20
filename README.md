@@ -25,6 +25,8 @@ Na komputerze z ADB wykonaj `adb -s SERIAL reverse tcp:3318 tcp:3318` dla swoich
 | B | Zatrzymanie symulacji. Nie zatrzymuje fizycznego robota |
 | X | Wyjście z VR |
 
+Po wyjściu z VR strona pokazuje wynik ostatniej sesji. ✓ oznacza wykrycie, a — brak potwierdzenia. Test jednoczesny wymaga przyrostu liczby klatek przy obu śledzonych kontrolerach. Po 1,5 s bez nowych klatek scena ukrywa obraz. Wynik znika po odświeżeniu strony.
+
 Po utracie śledzenia lub zatrzymaniu zwolnij spust i wciśnij go ponownie. Obraz z kamery jest płaski, wyświetlany na ekranie w przestrzeni VR. Klient multimediów Loony może przekazywać klatki do lokalnego backendu.
 
 ## Integracja

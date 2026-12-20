@@ -17,6 +17,7 @@ export default function XRPage() {
   const media = useRef<LoonaMediaSession | null>(null);
   const live = useRef(false);
   const session = useRef<XRSession | null>(null);
+  const [report, setReport] = useState("");
   const [vr, setVR] = useState(false);
   const [camera, setCamera] = useState(false);
   const [message, setMessage] = useState("");
@@ -120,6 +121,7 @@ export default function XRPage() {
       }
       resumeVideo(video.current);
       session.current = current;
+      setReport("");
       setVR(true);
       const { enter } = await import("./scene");
       if (!video.current) {
@@ -130,7 +132,8 @@ export default function XRPage() {
         current,
         video.current,
         () => live.current,
-        () => {
+        (summary) => {
+          setReport(summary);
           session.current = null;
           setVR(false);
         },
@@ -188,6 +191,9 @@ export default function XRPage() {
           {vr ? "Wyjdź z VR" : "Wejdź do VR"}
         </button>
       </div>
+      {report && (
+        <p style={{ color: "#61f1cf" }}>Ostatnia sesja VR · {report}</p>
+      )}
       <p
         role="status"
         style={{
@@ -207,6 +213,7 @@ export default function XRPage() {
       >
         <video
           ref={video}
+          onLoadedMetadata={(event) => resumeVideo(event.currentTarget)}
           muted
           autoPlay
           playsInline

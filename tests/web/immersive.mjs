@@ -52,6 +52,20 @@ try {
   `),
   });
   page.setDefaultTimeout(10000);
+  const resumed = await page.evaluate(() => {
+    const video = document.querySelector("video");
+    let plays = 0;
+    const play = video.play;
+    video.play = async () => {
+      plays++;
+    };
+    video.srcObject = new MediaStream();
+    video.dispatchEvent(new Event("loadedmetadata"));
+    video.srcObject = null;
+    video.play = play;
+    return plays;
+  });
+  assert.equal(resumed, 1);
   await page.getByText("Wejdź do VR", { exact: true }).click();
   await page.waitForFunction(
     () => window.labels.has("L  OK") && window.labels.has("R  OK"),
@@ -77,6 +91,11 @@ try {
     window.device.controllers.left.updateButtonValue("x-button", 1),
   );
   await page.getByText("Wejdź do VR", { exact: true }).waitFor();
+  await page
+    .getByText(
+      /Oba Touch ✓.*Obraz —.*Obraz i Touch razem —.*Ruch znacznika ✓.*Przycisk B ✓/,
+    )
+    .waitFor();
   assert.deepEqual(errors, []);
   assert.deepEqual(requests, ["http://localhost:3318/xr"]);
   console.log(

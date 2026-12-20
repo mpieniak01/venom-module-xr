@@ -1,3 +1,4 @@
+import { SessionCheck } from "./check";
 import * as THREE from "three";
 import { Simulator, hands } from "./controls";
 import { drawHUD, width, height, screen } from "./hud";
@@ -6,8 +7,9 @@ export async function enter(
   session: XRSession,
   video: HTMLVideoElement,
   live: () => boolean,
-  onEnd: () => void,
+  onEnd: (summary: string) => void,
 ) {
+  const check = new SessionCheck();
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType("local");
@@ -63,12 +65,13 @@ export async function enter(
     hud.dispose();
     feed.dispose();
     renderer.dispose();
-    onEnd();
+    onEnd(check.summary());
   }
   session.addEventListener("end", () => queueMicrotask(dispose), {
     once: true,
   });
   session.addEventListener("visibilitychange", () => {
+    check.sample(0, undefined, false);
     sim.step({}, 0);
     previous = 0;
   });
@@ -104,6 +107,8 @@ export async function enter(
         return;
       }
       sim.step(input, previous ? (time - previous) / 1000 : 1);
+      check.movement ||= sim.moving;
+      check.stop ||= !!input.right?.buttons[5]?.pressed;
       previous = time;
       for (const mesh of [overlay, picture]) {
         mesh.position.z = -sim.distance - (mesh === picture ? 0.002 : 0);
@@ -112,7 +117,20 @@ export async function enter(
           (mesh === picture ? (screen.y + (screen.h - height) / 2) * scale : 0);
       }
       if (time - lastHUD >= 50) {
-        picture.visible = live() && video.readyState >= 2;
+        const quality =
+          live() &&
+          !video.paused &&
+          video.readyState >= 2 &&
+          session.visibilityState === "visible"
+            ? video.getVideoPlaybackQuality()
+            : undefined;
+        picture.visible = check.sample(
+          time,
+          quality
+            ? quality.totalVideoFrames - quality.droppedVideoFrames
+            : undefined,
+          !!input.left && !!input.right,
+        );
         drawHUD(
           ctx,
           sim,
