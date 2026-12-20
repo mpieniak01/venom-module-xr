@@ -26,10 +26,10 @@ test("Touch handedness, deadzone, no hand tracking or stale devices", () => {
   );
   assert.deepEqual(stick(left), [0, 1]);
 });
-test("trigger requires release after tracking loss, STOP or a long frame", () => {
+test("stick requires centering after tracking loss, STOP or a long frame", () => {
   const sim = new Simulator();
-  const idle = { left: pad(0, -1), right: pad() };
-  const run = { ...idle, right: pad(0, 0, 0) };
+  const idle = { left: pad(), right: pad() };
+  const run = { ...idle, left: pad(0, -1) };
   sim.step(run, 0.1);
   assert.equal(sim.y, 0);
   for (const interruption of [

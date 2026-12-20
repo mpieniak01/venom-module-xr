@@ -19,7 +19,7 @@ Na komputerze z ADB wykonaj `adb -s SERIAL reverse tcp:3318 tcp:3318` dla swoich
 
 | Touch | Funkcja |
 | --- | --- |
-| Prawy spust i lewy drążek | Ruch znacznika na mapie |
+| Lewy drążek | Ruch znacznika na mapie. Puść drążek, by stanąć |
 | Prawy drążek | Wysokość i odległość ekranu |
 | A | Reset ustawień |
 | B | Zatrzymanie symulacji. Nie zatrzymuje fizycznego robota |
@@ -29,7 +29,7 @@ Po wyjściu z VR strona pokazuje wynik ostatniej sesji. ✓ oznacza wykrycie, a 
 
 Grupuj rekordy po `id` i wybieraj najwyższy `seq`. Flagi są narastające. `combined` wymaga nowej klatki z oboma śledzonymi kontrolerami, `jointSamples` liczy takie próbki, a `movingWithVideo` dodatkowo wymaga ruchu w symulacji. `frames` liczy przyrosty między próbkami oddalonymi o najwyżej 250 ms. Zakończenie potwierdza wyłącznie zdarzenie `end`.
 
-Po utracie śledzenia lub zatrzymaniu zwolnij spust i wciśnij go ponownie. Obraz z kamery jest płaski, wyświetlany na ekranie w przestrzeni VR. Klient multimediów Loony może przekazywać klatki do lokalnego backendu.
+W oknie przeglądarki drążki mogą przewijać stronę. Wskaż **Wejdź do VR** i zatwierdź przednim spustem. Dopiero w widocznej sesji WebXR aplikacja odbiera dane Touch. Podnieś kontrolery przed siebie, aby zobaczyć schematy. Turkus oznacza drążek lub dotyk, żółty wciśnięcie. Spusty i boczne chwyty nie są potrzebne w symulacji. Po utracie śledzenia lub zatrzymaniu wycentruj lewy drążek. Obraz z kamery jest płaski, wyświetlany na ekranie w przestrzeni VR. Klient multimediów Loony może przekazywać klatki do lokalnego backendu.
 
 ## Integracja
 

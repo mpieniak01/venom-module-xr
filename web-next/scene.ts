@@ -1,3 +1,4 @@
+import { createGuide } from "./guide";
 import { recorder } from "./telemetry";
 import { SessionCheck } from "./check";
 import * as THREE from "three";
@@ -16,6 +17,10 @@ export async function enter(
   renderer.xr.setReferenceSpaceType("local");
   renderer.setClearColor(0x040b14);
   const scene = new THREE.Scene();
+  const guides = {
+    left: createGuide(scene, "left"),
+    right: createGuide(scene, "right"),
+  };
   const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 40);
   scene.fog = new THREE.FogExp2(0x040b14, 0.11);
   const grid = new THREE.GridHelper(36, 60, 0x285069, 0x142d40);
@@ -64,6 +69,8 @@ export async function enter(
       mesh.geometry.dispose();
       mesh.material.dispose();
     }
+    guides.left.dispose();
+    guides.right.dispose();
     hud.dispose();
     feed.dispose();
     renderer.dispose();
@@ -85,17 +92,20 @@ export async function enter(
       if (!frame || closed) return;
       const space = renderer.xr.getReferenceSpace();
       const pose = space && frame.getViewerPose(space);
+      const grips: Partial<Record<XRHandedness, DOMPointReadOnly>> = {};
       const input =
         pose && session.visibilityState === "visible"
-          ? hands(
-              session.inputSources,
-              (source) =>
-                !!frame.getPose(
-                  source.gripSpace ?? source.targetRaySpace,
-                  space!,
-                ),
-            )
+          ? hands(session.inputSources, (source) => {
+              const grip = frame.getPose(
+                source.gripSpace ?? source.targetRaySpace,
+                space!,
+              );
+              if (grip) grips[source.handedness] = grip.transform.position;
+              return !!grip;
+            })
           : {};
+      for (const side of ["left", "right"] as const)
+        guides[side].update(input[side], grips[side], pose?.transform.position);
       if (pose) {
         const { orientation: q, position: p } = pose.transform;
         angles.setFromQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w));

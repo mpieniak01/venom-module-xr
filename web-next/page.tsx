@@ -172,6 +172,18 @@ export default function XRPage() {
     >
       <div
         style={{
+          fontWeight: 700,
+          fontSize: 20,
+          color: vr ? "#61f1cf" : "#ffca76",
+          marginBottom: 12,
+        }}
+      >
+        {vr
+          ? "VR • Sterowanie w symulatorze"
+          : "Okno przeglądarki • Drążki przewijają stronę"}
+      </div>
+      <div
+        style={{
           display: "flex",
           gap: 14,
           justifyContent: "center",
@@ -184,6 +196,9 @@ export default function XRPage() {
         <button
           style={{
             ...button,
+            order: -1,
+            fontSize: 22,
+            minWidth: 260,
             background: available ? "#61f1cf" : "#253748",
             color: available ? "#061c21" : "#aabbcb",
           }}
@@ -204,13 +219,16 @@ export default function XRPage() {
           color: message ? "#ffd291" : "#aac4d7",
         }}
       >
-        {message || support}
+        {message ||
+          (available && !vr
+            ? "Wskaż „Wejdź do VR” i naciśnij przedni spust palcem wskazującym."
+            : support)}
       </p>
       <div
         style={{
           position: "relative",
           margin: "auto",
-          maxWidth: "min(1180px, 117vh)",
+          maxWidth: "min(1180px, max(320px, calc((100dvh - 245px) * 1.54)))",
         }}
       >
         <video
@@ -237,8 +255,8 @@ export default function XRPage() {
         />
       </div>
       <p style={{ margin: "14px auto", fontSize: 16 }}>
-        Przytrzymaj prawy spust i użyj lewego drążka. Porusza się wyłącznie
-        znacznik na mapie.
+        W VR podnieś kontrolery, aby zobaczyć podpowiedzi. Lewy drążek porusza
+        tylko znacznikiem. Puść go, aby stanąć.
       </p>
     </section>
   );

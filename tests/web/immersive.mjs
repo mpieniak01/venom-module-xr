@@ -79,11 +79,26 @@ try {
   await page.waitForFunction(
     () => window.labels.has("L  OK") && window.labels.has("R  OK"),
   );
+  await page.waitForFunction(
+    () =>
+      window.labels.has("LEWY   ·   RUCH") &&
+      window.labels.has("PRAWY   ·   EKRAN") &&
+      window.labels.has("Lewy drążek • ruch"),
+  );
   await page.evaluate(() => {
     window.device.controllers.left.updateAxes("thumbstick", 0, -1);
-    window.device.controllers.right.updateButtonValue("trigger", 1);
   });
   await page.waitForFunction(() => window.labels.has("●   RUCH WIRTUALNY"));
+  await page.evaluate(() => {
+    window.labels.clear();
+    window.device.controllers.left.updateAxes("thumbstick", 0, 0);
+    window.device.controllers.right.updateButtonValue("trigger", 1);
+  });
+  await page.waitForFunction(
+    () =>
+      window.labels.has("■   POSTÓJ") &&
+      window.labels.has("Spust · bez funkcji"),
+  );
   await page.evaluate(() => {
     window.labels.clear();
     window.device.controllers.right.updateButtonValue("b-button", 1);

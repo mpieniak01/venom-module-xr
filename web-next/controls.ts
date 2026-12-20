@@ -55,7 +55,6 @@ export class Simulator {
       this.ready = false;
       return;
     }
-    const trigger = (right.buttons[0]?.value ?? 0) > 0.55;
     const stop = right.buttons[5]?.pressed;
     const reset = !!right.buttons[4]?.pressed;
     if (reset && !this.resetHeld) {
@@ -71,7 +70,7 @@ export class Simulator {
     this.distance = clamp(this.distance + pan * seconds, 1.8, 3.8);
     this.height = clamp(this.height + lift * seconds * 0.6, -0.65, 0.65);
     const [turn, speed] = stick(left);
-    if (!trigger) {
+    if (!turn && !speed) {
       this.ready = true;
       return;
     }

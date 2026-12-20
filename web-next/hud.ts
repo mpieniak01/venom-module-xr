@@ -154,18 +154,17 @@ export function drawHUD(
   label(sim.distance.toFixed(2) + " m", 1292, 837, 23);
   label(
     sim.ready
-      ? "Spust R + drążek L"
+      ? "Lewy drążek • ruch"
       : vr
-        ? "Puść spust • oba Touch"
+        ? "Oba Touch • puść drążek"
         : "Touch aktywne w VR",
     1168,
     883,
     21,
     teal,
   );
-  label("L   Kierunek", 36, 960, 24, teal, true);
-  label("R   Ekran ↕  /  dystans ↔", 277, 960, 24, ice);
-  label("A   Reset", 698, 960, 24, ice);
-  label("B   Stop symulacji", 926, 960, 24, amber);
-  label("X   Wyjdź z VR", 1294, 960, 24, ice);
+  label("Lewy   •   Ruch", 36, 960, 24, teal, true);
+  label("Prawy   •   Ekran", 340, 960, 24, ice);
+  label("Puść lewy drążek, aby stanąć", 684, 960, 24, amber);
+  label(vr ? "X   Wyjście" : "Tryb okna", 1294, 960, 24, ice);
 }
