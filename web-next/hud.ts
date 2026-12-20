@@ -1,0 +1,351 @@
+import { driveChecks, steps, trialLabel, type TrialReport } from "./trial";
+import type { Preview } from "./profile-preview";
+import {
+  profiles,
+  robots,
+  type Robot,
+  stick,
+  type Hands,
+  type Simulator,
+} from "./controls";
+
+const teal = "#61f1cf",
+  muted = "#99afc4",
+  ice = "#eef7ff",
+  amber = "#ffca76";
+export const width = 1536,
+  height = 992;
+export const screen = { x: 32, y: 92, w: 1088, h: 816 };
+
+export function drawHUD(
+  c: CanvasRenderingContext2D,
+  sim: Simulator,
+  input: Hands,
+  live: boolean,
+  vr: boolean,
+  yaw: number,
+  pitch: number,
+  offline = false,
+  instruction?: string,
+  choice?: Robot,
+  sample?: Preview,
+  trial?: TrialReport,
+  device?: ReturnType<typeof import("./physical").physicalPilot>,
+) {
+  function box(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    r: number,
+    color: string,
+  ) {
+    c.fillStyle = color;
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+    c.fill();
+  }
+  function label(
+    value: string,
+    x: number,
+    y: number,
+    size = 22,
+    color = ice,
+    bold = false,
+  ) {
+    c.fillStyle = color;
+    c.font = (bold ? "bold " : "") + size + "px Arial, sans-serif";
+    c.fillText(value, x, y);
+  }
+  function line(x: number, y: number, u: number, v: number, color: string) {
+    c.strokeStyle = color;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(u, v);
+    c.stroke();
+  }
+  c.clearRect(0, 0, width, height);
+  box(0, 0, width, height, 36, "#0b1421");
+  c.lineWidth = 2;
+  for (let i = 0; i < 3; i++) {
+    c.lineWidth = 7;
+    line(37 + i * 13, 33, 49 + i * 9, 59, teal);
+  }
+  c.lineWidth = 2;
+  label("VENOM   /   XR", 103, 56, 30, ice, true);
+  label(
+    offline
+      ? profiles[sim.robot].name + "    /    Klik L · profil"
+      : "LOONA    •    FPV",
+    393,
+    55,
+    23,
+    muted,
+    true,
+  );
+  box(911, 24, 209, 46, 23, live ? "#103732" : "#273343");
+  label(
+    live ? (offline ? "●   OFFLINE" : "●   NA ŻYWO") : "○   BRAK WIDEO",
+    936,
+    54,
+    20,
+    live ? teal : muted,
+    true,
+  );
+  label(device?.text.title ?? (!vr && live ? "PODGLĄD" : "TYLKO SYMULACJA"), 1170, 55, device ? 19 : 24, amber, true);
+  const { x, y, w, h } = screen;
+  if (live) c.clearRect(x, y, w, h);
+  else {
+    box(x, y, w, h, 16, "#101f30");
+    for (let i = 1; i < 16; i++)
+      line(x + i * 68, y, x + i * 68, y + h, "#192e42");
+    for (let i = 1; i < 12; i++)
+      line(x, y + i * 68, x + w, y + i * 68, "#192e42");
+    c.textAlign = "center";
+    for (const radius of [92, 122, 166]) {
+      c.beginPath();
+      c.arc(576, 441, radius, 0, Math.PI * 2);
+      c.strokeStyle = "#245062";
+      c.stroke();
+    }
+    box(519, 405, 94, 72, 16, teal);
+    box(529, 415, 74, 52, 9, "#101f30");
+    c.beginPath();
+    c.moveTo(621, 427);
+    c.lineTo(651, 409);
+    c.lineTo(651, 473);
+    c.lineTo(621, 455);
+    c.fillStyle = teal;
+    c.fill();
+    label(offline ? "Tor offline" : "Kamera Loony", 576, 684, 38, ice, true);
+    label(
+      vr
+        ? "Brak aktualnych klatek"
+        : "Włącz podgląd lub wejdź do VR bez obrazu",
+      576,
+      729,
+      25,
+      muted,
+    );
+    c.textAlign = "start";
+  }
+  if (choice) {
+    box(x, y, w, h, 18, "#091828");
+    label("Profil treningowy", 92, 196, 48, ice, true);
+    label("Wyłącznie dane testowe   •   Napęd zablokowany", 94, 253, 29, teal);
+    for (const [i, id] of robots.entries()) {
+      const cx = 74 + i * 340;
+      const p = profiles[id],
+        selected = id === choice;
+      box(cx, 326, 322, 358, 20, selected ? teal : "#183249");
+      box(cx + 4, 330, 314, 350, 18, selected ? "#103732" : "#102233");
+      label(
+        (selected ? "●  " : "") + p.name,
+        cx + 20,
+        399,
+        31,
+        selected ? teal : ice,
+        true,
+      );
+      [p.drive, p.turn, p.head, p.gas].forEach((feature, j) =>
+        label(feature, cx + 20, 467 + j * 53, 27, ice),
+      );
+    }
+    label("↔  Lewy drążek wybiera profil", 92, 771, 32, ice, true);
+    label(
+      "Puść spusty, wycentruj drążki i kliknij lewy, aby zatwierdzić.",
+      92,
+      828,
+      29,
+      muted,
+    );
+  } else if (sample) {
+    box(52, 108, 1048, 84, 12, "rgba(4,15,28,.95)");
+    label("API DEMO", 76, 158, 24, teal, true);
+    label(sample.request, 254, 144, 24, ice, true);
+    label(sample.response, 254, 174, 22, sample.ok ? teal : amber);
+  }
+  if (trial && !choice) {
+    const n = trial.passed;
+    const gas = input.right?.buttons[0]?.value ?? NaN;
+    const brake = input.left?.buttons[0]?.value ?? NaN;
+    const drive = !trial.auto && (n === 1 || n === 7);
+    const checks = driveChecks(
+      gas,
+      brake,
+      stick(input.left)[1],
+      stick(input.right)[0],
+    );
+    if (drive) {
+      // Keep all prompts for the same hand in one column, including on turns.
+      const columns = [
+        ["LEWY   X / Y", "Puść hamulec", "Drążek ↑", 0, 2],
+        ["PRAWY   A / B", "Trzymaj gaz", "Drążek → lub ←", 1, 3],
+      ] as const;
+      columns.forEach(([hand, trigger, axis, t, a], i) => {
+        const x = 52 + i * 532;
+        box(x, 661, 516, 115, 16, "rgba(4,15,28,.96)");
+        label(hand, x + 24, 703, 26, i ? teal : "#ff918d", true);
+        label(
+          (checks[t] ? "✓ " : "○ ") + trigger,
+          x + 24,
+          750,
+          24,
+          checks[t] ? teal : amber,
+          true,
+        );
+        label(
+          (checks[a] ? "✓ " : "○ ") + axis,
+          x + 272,
+          750,
+          24,
+          checks[a] ? teal : amber,
+          true,
+        );
+      });
+    }
+    const hint = drive
+      ? !checks[0]
+        ? "Puść lewy spust (X/Y)"
+        : !checks[1]
+          ? stick(input.left).some(Boolean) || stick(input.right)[0]
+            ? "Wycentruj drążki, potem gaz (A/B)"
+            : "Wciśnij prawy spust (A/B) i trzymaj"
+          : !checks[2]
+            ? "Trzymaj gaz i wychyl lewy drążek ↑"
+            : !checks[3]
+              ? "Trzymaj gaz i ↑. Dodaj prawy drążek →"
+              : "Utrzymaj całą kombinację przez sekundę"
+      : !trial.auto && (n === 0 || n === 6) && (!input.left || !input.right)
+        ? !input.left && !input.right
+          ? "Podnieś oba kontrolery Touch"
+          : !input.left
+            ? "Podnieś lewy Touch"
+            : "Podnieś prawy Touch"
+        : !trial.auto && (n === 0 || n === 6) && brake > 0.1
+          ? "Puść lewy spust hamulca, potem puść resztę"
+          : n === steps.length
+            ? "Zaliczone · X kończy sesję"
+            : trial.auto && n === 5
+              ? "Symulacja ukrycia i powrotu XR"
+              : steps[n];
+    box(52, 784, 1048, 104, 16, "rgba(4,15,28,.96)");
+    label(trialLabel(trial), 78, 838, 26, teal, true);
+    label(hint, 362, 838, 29, ice, true);
+    for (let i = 0; i < steps.length; i++)
+      box(
+        78 + i * 125,
+        857,
+        116,
+        8,
+        4,
+        i < n ? teal : i === n ? amber : "#30465c",
+      );
+  }
+  box(1144, 92, 360, 816, 18, "#132334");
+  if (device) {
+    label(device.text.throttle, 1168, 142, 22, ice, true);
+    label(device.speed + " / 40", 1170, 270, 46, amber, true);
+    box(1170, 315, 304, 18, 8, "#183249");
+    if (device.speed) box(1170, 315, 304 * device.speed / 40, 18, 8, amber);
+    const arc = device.steer < 0 ? "w lewo" : device.steer > 0 ? "w prawo" : "prosto";
+    const motion = device.direction === "forward" ? "Przód · " + arc
+      : device.direction === "backward" ? "Tył · " + arc
+      : device.direction === "left" ? "Obrót w lewo"
+      : device.direction === "right" ? "Obrót w prawo"
+      : sim.headActive ? "Kamera · " + (sim.pitch > 0 ? "góra" : sim.pitch < 0 ? "dół" : "środek")
+      : "Brak żądania jazdy";
+    label(motion, 1170, 382, 24, ice, true);
+    label("Limit 2 s", 1170, 423, 20, amber, true);
+    if (device.error) label(device.text.retry, 1170, 462, 19, "#ff918d", true);
+  } else {
+    label("Pozycja w symulatorze", 1168, 142, 24, ice, true);
+    box(1168, 166, 312, 312, 12, "#091828");
+    for (let i = 1; i < 8; i++) {
+      line(1168 + 39 * i, 166, 1168 + 39 * i, 478, "#183249");
+      line(1168, 166 + 39 * i, 1480, 166 + 39 * i, "#183249");
+    }
+    c.save();
+    c.translate(1324 + sim.x * 135, 322 - sim.y * 135);
+    c.rotate(sim.heading);
+    c.fillStyle = teal;
+    c.beginPath();
+    c.moveTo(0, -20);
+    c.lineTo(16, 16);
+    c.lineTo(0, 9);
+    c.lineTo(-16, 16);
+    c.fill();
+    c.restore();
+    label(
+      sim.moving ? "●   RUCH WIRTUALNY" : "■   POSTÓJ",
+      1170,
+      523,
+      22,
+      sim.moving ? teal : amber,
+      true,
+    );
+  }
+  for (const [i, pad] of [input.left, input.right].entries()) {
+    const cx = 1242 + i * 164;
+    const [dx, dy] = stick(pad);
+    box(cx - 55, 560, 110, 110, 55, "#081726");
+    line(cx - 45, 615, cx + 45, 615, "#385269");
+    line(cx, 570, cx, 660, "#385269");
+    box(cx - 12 + dx * 37, 603 - dy * 37, 24, 24, 12, pad ? teal : "#536b80");
+    label(
+      (i ? "R" : "L") + (pad ? "  OK" : "  —"),
+      cx - 26,
+      709,
+      23,
+      pad ? teal : muted,
+      true,
+    );
+  }
+  const angle = Math.round(sim.pitch);
+  label(
+    sim.robot === "rider"
+      ? "Głowa   —"
+      : "Głowa   " + (angle > 0 ? "+" : "") + angle + "°",
+    1168,
+    757,
+    23,
+    ice,
+    true,
+  );
+  label(vr ? yaw + "° / " + pitch + "° VR" : "—", 1340, 757, 18, muted);
+  for (const [i, pad] of [input.left, input.right].entries()) {
+    const pressure = Math.round((pad?.buttons[0]?.value || 0) * 100);
+    const y = 808 + i * 57;
+    const accent = i ? teal : "#ff918d";
+    label(i ? "R   GAZ" : "L   HAMULEC", 1168, y, 22, accent, true);
+    c.textAlign = "right";
+    label(pad ? pressure + "%" : "—", 1480, y, 22, ice, true);
+    c.textAlign = "start";
+    box(1168, y + 12, 312, 9, 4, "#30465c");
+    if (pressure > 0) box(1168, y + 12, 3.12 * pressure, 9, 4, accent);
+  }
+  label(device ? "Lewy  •  jazda i łuki" : "Lewy  •  jazda", 36, 960, 24, teal, true);
+  label(
+    sim.robot === "rider"
+      ? "Prawy  •  obrót"
+      : sim.robot === "loona"
+        ? "Prawy  •  kamera / obrót"
+        : "Prawy  •  głowa / obrót",
+    266,
+    960,
+    24,
+    ice,
+  );
+  const status = vr
+    ? (instruction ?? sim.guard.status)
+    : live ? "Wybierz sterowanie lub symulację" : "Wejdź do VR, aby użyć Touch";
+  label(
+    status,
+    600,
+    960,
+    24,
+    status.startsWith("STOP") ? "#ff918d" : device && device.accepted ? teal : amber,
+    true,
+  );
+  label(vr ? "X   Wyjście" : "Tryb okna", 1294, 960, 24, ice);
+}
