@@ -17,3 +17,16 @@ test("requires advancing frames with both controllers and hides frozen picture",
   assert.equal(check.sample(1700, 10, true), false);
   assert.equal(check.sample(1750, 0, true), false);
 });
+
+test("dual stick samples need fresh frames and both active sticks", () => {
+  const c = new SessionCheck();
+  c.sample(0, 1, true, true, true);
+  c.sample(50, 1, true, true, true);
+  c.sample(100, 2, false, true, true);
+  c.sample(150, 3, true, false, true);
+  c.sample(200, 4, true, true, false);
+  c.sample(500, 5, true, true, true);
+  assert.equal(c.dualStickSamples, 0);
+  c.sample(550, 6, true, true, true);
+  assert.equal(c.dualStickSamples, 1);
+});

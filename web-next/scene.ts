@@ -1,18 +1,79 @@
+import { superviseFrame, supervisor } from "./supervisor";
+import type { Exchange } from "./watchdog";
+import { physicalPilot } from "./physical";
+import { trainingVideo } from "./training-video";
 import { createGuide } from "./guide";
-import { recorder } from "./telemetry";
+import { recorder, touchProbe } from "./telemetry";
+import { ResumeProbe } from "./resume";
+import { observeMoves, type MoveTiming } from "./move-timing";
+import { Trial } from "./trial";
 import { SessionCheck } from "./check";
 import * as THREE from "three";
-import { Simulator, hands } from "./controls";
+import { preview, type Preview } from "./profile-preview";
+import {
+  ProfilePicker,
+  type Robot,
+  SafetyGate,
+  Simulator,
+  hands,
+  stick,
+  type Hands,
+} from "./controls";
 import { drawHUD, width, height, screen } from "./hud";
+
+// Only the offline USB exercise substitutes input. Keep the native XR pose and renderer.
+function benchHands(step: number): Hands {
+  const drive = [1, 2, 3, 7].includes(step);
+  const pad = (trigger: boolean, x: number, y: number) => ({
+    mapping: "xr-standard" as const,
+    axes: [0, 0, x, y],
+    buttons: Array.from({ length: 6 }, (_, index) => {
+      const pressed = index === 0 && trigger;
+      return { pressed, touched: pressed, value: Number(pressed) };
+    }),
+  });
+  return { left: pad(step === 2, 0, drive ? -1 : 0), right: pad(drive, drive ? 1 : 0, 0) };
+}
 
 export async function enter(
   session: XRSession,
   video: HTMLVideoElement,
   live: () => boolean,
-  onEnd: (summary: string) => void,
+  onEnd: (summary: string, completed: boolean) => void,
   trace: (stage: "renderer" | "binding" | "bound" | "frame") => void,
+  save: (item: object) => Promise<void>,
+  emulate = false,
+  display?: (input: Hands) => void,
+  exercise?: {
+    robot: Robot;
+    select: (robot: Robot) => void;
+    detail: (sample: Preview) => void;
+    exchange: Exchange;
+    faults: Set<string>;
+    offline: boolean;
+    shadow?: boolean;
+    physical?: string;
+    guided?: boolean;
+    bench?: boolean;
+    endurance?: boolean;
+    countdown?: (seconds: number) => void;
+    advance?: (passed: number) => void;
+    report: (status: string, fault?: string) => void;
+    stats: (value: string) => void;
+  },
 ) {
   const check = new SessionCheck();
+  const bench = exercise?.bench && exercise.offline && exercise.robot === "sim" && !emulate;
+  let wakeAt = 0;
+  const advance = bench ? (step: number) => {
+    if (step === 5 && !wakeAt) {
+      wakeAt = performance.now() + 650;
+      visibility("hidden");
+    }
+    if (step === 8 && !closed) void session.end();
+  } : emulate && exercise?.offline ? exercise.advance : undefined;
+  const endurance = !!advance && exercise?.endurance === true;
+  const trial = exercise?.guided ? new Trial(!!advance, endurance) : undefined;
   trace("renderer");
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
   renderer.xr.enabled = true;
@@ -33,10 +94,37 @@ export async function enter(
   canvas.height = height;
   const ctx = canvas.getContext("2d")!;
   const hud = new THREE.CanvasTexture(canvas);
-  const feed = new THREE.VideoTexture(video);
+
   const panel = new THREE.Group();
   scene.add(panel);
-  const sim = new Simulator();
+  const guard = exercise ? new SafetyGate() : undefined;
+  const sim = new Simulator(guard);
+  const training = exercise?.offline
+    ? trainingVideo(sim, exercise.faults)
+    : undefined;
+  const timing = training && trial ? new ResumeProbe() : undefined;
+  const moves: MoveTiming[] = [];
+  const profiler =
+    endurance && exercise && typeof PerformanceObserver !== "undefined"
+      ? observeMoves(exercise.exchange, moves)
+      : undefined;
+  // The PC camera drill uses the existing virtual supervisor and in-memory profile only.
+  const shadow = emulate && exercise?.shadow && !exercise.offline;
+  const device = exercise?.physical && !exercise.offline && !shadow && !trial && !advance && !bench
+    ? physicalPilot(exercise.physical) : undefined;
+  const monitor = exercise && (exercise.offline || shadow || device)
+    ? supervisor(device?.exchange ?? profiler?.send ?? exercise.exchange, undefined, timing)
+    : undefined;
+  let permitted = false;
+  const picker = exercise?.offline ? new ProfilePicker() : undefined;
+  if (exercise?.offline) sim.robot = exercise.robot;
+  else if (shadow || device) sim.robot = "loona";
+  sim.continuousSteering = !!device;
+  let previousDetail = "";
+  const local = training ? new SessionCheck() : undefined;
+  const feed = new THREE.VideoTexture(training?.video ?? video);
+  let frameNumber: number | undefined;
+  let lastStatus = "";
   const scale = 3.2 / width;
   function plane(
     texture: THREE.Texture,
@@ -62,10 +150,93 @@ export async function enter(
     lastHUD = -Infinity,
     closed = false,
     centered = false;
-  const log = recorder(check, video);
+  let lastStats = -Infinity;
+  let hidden = 0,
+    resumed = 0,
+    suspended = false,
+    baseJoint = 0,
+    baseDual = 0;
+  let resumeFrame: number | undefined;
+  const trainingStats = local
+    ? () => ({
+        robot: sim.robot,
+        frames: local.frames,
+        joint: local.jointSamples,
+        dual: local.dualStickSamples,
+        hidden,
+        resumed,
+        afterJoint: resumed ? local.jointSamples - baseJoint : 0,
+        afterDual: resumed ? local.dualStickSamples - baseDual : 0,
+      })
+    : undefined;
+  const stats = () =>
+    local
+      ? "Klatki: " +
+        local.frames +
+        " · Oba Touch z obrazem: " +
+        local.jointSamples +
+        " · Oba drążki z obrazem: " +
+        local.dualStickSamples +
+        " · " +
+        training?.summary() +
+        " · Wznowienia: " +
+        resumed +
+        " · Oba drążki po wznowieniu: " +
+        (trainingStats?.().afterDual ?? 0)
+      : "";
+  const probe = exercise ? touchProbe() : undefined;
+  const log = recorder(
+    check,
+    video,
+    save,
+    emulate,
+    local ? stats : undefined,
+    trainingStats,
+    probe?.snapshot,
+    trial?.snapshot,
+    () => {
+      const report = timing?.snapshot();
+      return report && moves.length ? { ...report, moves } : report;
+    },
+  );
+  const timeout = advance
+    ? window.setTimeout(
+        () => void session.end().catch(() => {}),
+        endurance ? 150000 : 30000,
+      )
+    : undefined;
+  function interrupt() {
+    sim.pause("przerwa XR");
+    monitor?.tick("stop");
+    permitted = false;
+  }
+  function keyStop(event: KeyboardEvent) {
+    if (event.repeat || !event.isTrusted) return;
+    if (event.type === "keyup") {
+      if (event.code === "KeyU") interrupt();
+      return;
+    }
+    if (["KeyQ", "KeyB", "KeyR", "KeyX", "Escape"].includes(event.code)) {
+      interrupt();
+      if (event.code === "Escape" || event.code === "KeyX") {
+        monitor?.close();
+        void session.end().catch(() => {});
+      }
+    }
+  }
+  if (device) {
+    window.addEventListener("pagehide", interrupt);
+    if (emulate) {
+      window.addEventListener("blur", interrupt);
+      window.addEventListener("keydown", keyStop, true);
+      window.addEventListener("keyup", keyStop, true);
+    }
+    session.addEventListener("inputsourceschange", interrupt);
+  }
   function dispose() {
     if (closed) return;
     closed = true;
+    clearTimeout(timeout);
     renderer.setAnimationLoop(null);
     for (const mesh of [overlay, picture, grid]) {
       mesh.geometry.dispose();
@@ -75,42 +246,91 @@ export async function enter(
     guides.right.dispose();
     hud.dispose();
     feed.dispose();
+    profiler?.close();
+    if (device) {
+      window.removeEventListener("pagehide", interrupt);
+      window.removeEventListener("blur", interrupt);
+      window.removeEventListener("keydown", keyStop, true);
+      window.removeEventListener("keyup", keyStop, true);
+      session.removeEventListener("inputsourceschange", interrupt);
+      void device.stop();
+    }
+    monitor?.close();
+    training?.close();
     renderer.dispose();
-    onEnd(log.finish());
+    onEnd(log.finish(), trial?.complete ?? false);
   }
   session.addEventListener("end", () => queueMicrotask(dispose), {
     once: true,
   });
-  session.addEventListener("visibilitychange", () => {
-    log.save(session.visibilityState === "visible" ? "visible" : "hidden");
+  session.addEventListener("visibilitychange", () => visibility(session.visibilityState));
+  function visibility(state: XRVisibilityState) {
+    if (closed) return;
+    const visible = state === "visible";
+    if (!visible && !suspended) {
+      suspended = true;
+      hidden++;
+      timing?.hide();
+    } else if (visible && suspended) {
+      suspended = false;
+      resumed++;
+      baseJoint = local?.jointSamples ?? 0;
+      baseDual = local?.dualStickSamples ?? 0;
+      const source = training?.video ?? video;
+      const quality = source.getVideoPlaybackQuality();
+      resumeFrame = training
+        ? training.frames
+        : quality.totalVideoFrames - quality.droppedVideoFrames;
+      timing?.resume(performance.now(), resumeFrame);
+      centered = false;
+      if (source.paused && source.srcObject) void source.play().catch(() => {});
+    }
+    trial?.visibility(state);
+    if (!visible) probe?.sample({}, "STOP · ukrycie XR");
+    log.save(visible ? "visible" : "hidden");
     check.sample(0, undefined, false);
+    local?.sample(0, undefined, false);
+    picker?.update({}, sim.robot, false);
     sim.step({}, 0);
+    monitor?.tick("stop");
+    permitted = false;
     previous = 0;
-  });
+  }
   try {
     trace("binding");
     await renderer.xr.setSession(session);
     trace("bound");
     let rendered = false;
+    let exiting = false;
     if (closed) return;
     renderer.setAnimationLoop((time, frame) => {
       if (!frame || closed) return;
       const space = renderer.xr.getReferenceSpace();
       const pose = space && frame.getViewerPose(space);
       const grips: Partial<Record<XRHandedness, DOMPointReadOnly>> = {};
-      const input =
-        pose && session.visibilityState === "visible"
-          ? hands(session.inputSources, (source) => {
+      if (wakeAt && performance.now() >= wakeAt && session.visibilityState === "visible") {
+        wakeAt = 0;
+        visibility("visible");
+      }
+      const input = !pose || suspended || session.visibilityState !== "visible"
+        ? {} : bench && trial ? benchHands(trial.passed)
+        : hands(session.inputSources, (source) => {
               const grip = frame.getPose(
                 source.gripSpace ?? source.targetRaySpace,
                 space!,
               );
               if (grip) grips[source.handedness] = grip.transform.position;
               return !!grip;
-            })
-          : {};
+            });
+      if (exercise?.faults.has("Digit2")) delete input.right;
+      display?.(input);
       for (const side of ["left", "right"] as const)
-        guides[side].update(input[side], grips[side], pose?.transform.position);
+        guides[side].update(
+          input[side],
+          grips[side],
+          pose?.transform,
+          device ? "teleop" : training ? sim.robot : undefined,
+        );
       if (pose) {
         const { orientation: q, position: p } = pose.transform;
         angles.setFromQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w));
@@ -122,11 +342,103 @@ export async function enter(
       }
       check.left ||= !!input.left;
       check.right ||= !!input.right;
+      if (exiting) return;
       if (input.left?.buttons[4]?.pressed) {
-        void session.end();
+        exiting = true;
+        probe?.sample(input, "STOP · X / wyjście");
+        monitor?.tick("stop");
+        if (emulate)
+          window.setTimeout(() => {
+            if (!closed) void session.end();
+          }, 350);
+        else void session.end();
         return;
       }
-      sim.step(input, previous ? (time - previous) / 1000 : 1);
+      const seconds = previous ? (time - previous) / 1000 : 1;
+      if (exercise && guard) {
+        // Faults affect the virtual gate only. Never count synthetic frames as video.
+        if (training)
+          frameNumber =
+            suspended || training.frames === resumeFrame
+              ? undefined
+              : training.frames;
+        else if (!exercise.faults.has("Digit1")) {
+          const quality =
+            live() && !video.paused && video.readyState >= 2
+              ? video.getVideoPlaybackQuality()
+              : undefined;
+          const delivered = quality
+            ? quality.totalVideoFrames - quality.droppedVideoFrames
+            : undefined;
+          frameNumber =
+            suspended || delivered === resumeFrame ? undefined : delivered;
+        }
+        const selected = picker?.update(
+          input,
+          sim.robot,
+          guard.neutral && !suspended,
+        );
+        if (selected && selected !== sim.robot) {
+          sim.select(selected);
+          exercise.select(selected);
+        } else if (picker?.choice) sim.pause("wybór profilu");
+        else
+          sim.step(
+            input,
+            seconds,
+            {
+              time,
+              frame: frameNumber,
+              connected:
+                !exercise.faults.has("Digit3") &&
+                (training ? training.connected : live()),
+            },
+            !monitor || (permitted && monitor.permitted),
+          );
+        timing?.sample(performance.now(), training?.frames);
+        device?.sample(sim, input, frameNumber);
+        const result = superviseFrame(sim, monitor);
+        permitted = result.permitted;
+        let status = result.status;
+        if (device && monitor) {
+          if (device.error) status = device.error;
+          else if (permitted) status = device.text.driving + " · " + device.accepted + "/40";
+          else if (status === "Czekam na nadzór serwera") status = device.text.waitPilot;
+          else if (status === "STOP · brak zgody serwera") {
+            const reason = monitor.diagnostic;
+            status = "STOP · " + (reason === "wygasła zgoda serwera" ? "przerwa w komunikacji z pilotem" : reason);
+          }
+          else if (status === "STOP · przycisk") status = input.right?.buttons[5]?.pressed ? "STOP · B" : "STOP · A";
+        }
+        if (probe && !suspended) {
+          const active = stick(input.left).some(Boolean);
+          let reason = status;
+          if (monitor && reason === "STOP · brak zgody serwera")
+            reason = "STOP · " + monitor.diagnostic;
+          if (monitor && reason === "Czekam na nadzór serwera")
+            reason = "Nadzór · " + monitor.diagnostic;
+          if (reason === "STOP · brak kontrolera")
+            reason =
+              !input.left && !input.right
+                ? "STOP · brak obu Touch"
+                : input.left
+                  ? "STOP · brak prawego Touch"
+                  : "STOP · brak lewego Touch";
+          if (reason === "STOP · przycisk")
+            reason = input.right?.buttons[5]?.pressed
+              ? "STOP · B"
+              : "STOP · A / reset";
+          probe.sample(
+            input,
+            reason,
+            active && stick(input.right).some(Boolean),
+          );
+        }
+        if (status !== lastStatus) {
+          lastStatus = status;
+          exercise.report(status, device?.error);
+        }
+      } else sim.step(input, seconds);
       check.movement ||= sim.moving;
       check.stop ||= !!input.right?.buttons[5]?.pressed;
       previous = time;
@@ -136,23 +448,74 @@ export async function enter(
           sim.height -
           (mesh === picture ? (screen.y + (screen.h - height) / 2) * scale : 0);
       }
-      if (time - lastHUD >= 50) {
+      const counts = local ?? check;
+      const before = counts.jointSamples;
+      const redraw = time - lastHUD >= 50;
+      if (redraw) {
         const quality =
+          !training &&
           live() &&
           !video.paused &&
           video.readyState >= 2 &&
           session.visibilityState === "visible"
             ? video.getVideoPlaybackQuality()
             : undefined;
-        picture.visible = check.sample(
+        const bothSticks =
+          stick(input.left).some(Boolean) && stick(input.right).some(Boolean);
+        const cameraVisible = check.sample(
           time,
           quality
             ? quality.totalVideoFrames - quality.droppedVideoFrames
             : undefined,
           !!input.left && !!input.right,
           sim.moving,
+          bothSticks,
         );
-        log.save("sample");
+        picture.visible = local
+          ? local.sample(
+              time,
+              exercise?.faults.has("Digit3") ? undefined : frameNumber,
+              !!input.left && !!input.right,
+              sim.moving,
+              bothSticks,
+            )
+          : cameraVisible;
+      }
+      if (trial && !suspended) {
+        const [lx, ly] = stick(input.left),
+          [rx, ry] = stick(input.right);
+        trial.sample({
+          time,
+          fresh: counts.jointSamples > before,
+          tracked: !!input.left && !!input.right,
+          neutral: sim.guard.neutral && !lx && !ly && !rx && !ry,
+          forward: ly,
+          side: rx,
+          gas: input.right?.buttons[0]?.value ?? NaN,
+          brake: input.left?.buttons[0]?.value ?? NaN,
+          moving: sim.moving,
+          status: lastStatus,
+        });
+        advance?.(trial.passed);
+        if (endurance) exercise?.countdown?.(trial.secondsLeft(time));
+      }
+      if (redraw) {
+        if (local && time - lastStats >= 500) {
+          exercise?.stats(stats());
+          lastStats = time;
+        }
+        log.save(
+          "sample",
+          Number(!!input.left) +
+            2 * Number(!!input.right) +
+            4 * Number(!local && picture.visible),
+        );
+        const sample = training || shadow ? preview(sim) : undefined;
+        const key = JSON.stringify(sample ?? null);
+        if (emulate && key !== previousDetail) {
+          previousDetail = key;
+          exercise?.detail(sample);
+        }
         drawHUD(
           ctx,
           sim,
@@ -161,6 +524,12 @@ export async function enter(
           true,
           Math.round((-angles.y * 180) / Math.PI),
           Math.round((angles.x * 180) / Math.PI),
+          !!training,
+          exercise ? lastStatus : undefined,
+          picker?.choice,
+          sample,
+          trial?.snapshot(),
+          device,
         );
         hud.needsUpdate = true;
         lastHUD = time;

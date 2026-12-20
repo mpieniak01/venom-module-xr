@@ -5,6 +5,7 @@ export class SessionCheck {
   right = false;
   movingWithVideo = false;
   jointSamples = 0;
+  dualStickSamples = 0;
   frames = 0;
   private lastSample = -Infinity;
   both = false;
@@ -18,6 +19,7 @@ export class SessionCheck {
     frames: number | undefined,
     tracked: boolean,
     moving = false,
+    bothSticks = false,
   ) {
     this.both ||= tracked;
     if (time - this.lastSample > 250) this.previous = undefined;
@@ -32,6 +34,7 @@ export class SessionCheck {
       this.lastFrame = time;
       this.frames += frames - this.previous;
       if (tracked) this.jointSamples++;
+      if (tracked && moving && bothSticks) this.dualStickSamples++;
       this.movingWithVideo ||= tracked && moving;
       this.video = true;
       this.combined ||= tracked;
@@ -50,6 +53,7 @@ export class SessionCheck {
       "Ruch znacznika": this.movement,
       "Przycisk B": this.stop,
       "Ruch przy obrazie": this.movingWithVideo,
+      "Oba drążki z obrazem": this.dualStickSamples > 0,
     })
       .map(([label, seen]) => label + (seen ? " ✓" : " —"))
       .join("  ·  ");

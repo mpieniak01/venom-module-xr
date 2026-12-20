@@ -1,7 +1,12 @@
 import * as THREE from "three";
-import { stick, type Pad } from "./controls";
+import { stick, type Robot, type Pad } from "./controls";
 
-// A camera-facing diagram anchored to the tracked grip, not a physical overlay.
+// Keep the full label on its own side of the viewer, even for crossed grips.
+// The first column of the viewer transform is the local right axis in world space.
+export function guideOffset(left: boolean, lateral: number, width: number) {
+  const edge = width / 2 + 0.035;
+  return left ? Math.min(0, -edge - lateral) : Math.max(0, edge - lateral);
+}
 export function createGuide(scene: THREE.Scene, side: "left" | "right") {
   const left = side === "left";
   const canvas = document.createElement("canvas");
@@ -25,13 +30,21 @@ export function createGuide(scene: THREE.Scene, side: "left" | "right") {
   const teal = "#61f1cf",
     amber = "#ffcc75",
     dim = "#9eb4c9";
-  function paint(pad: Pad) {
+  function paint(pad: Pad, robot?: Robot | "teleop") {
     const [x, y] = stick(pad);
     const states = Array.from({ length: 6 }, (_, i) =>
       pad.buttons[i]?.pressed ? 2 : pad.buttons[i]?.touched ? 1 : 0,
     );
+    const pressure = Math.round((pad.buttons[0]?.value || 0) * 100);
     const key =
-      states.join("") + ":" + Math.round(10 * x) + ":" + Math.round(10 * y);
+      (robot ?? "") +
+      pressure +
+      ":" +
+      states.join("") +
+      ":" +
+      Math.round(10 * x) +
+      ":" +
+      Math.round(10 * y);
     if (signature === key) return;
     signature = key;
     ctx.clearRect(0, 0, 512, 384);
@@ -64,9 +77,11 @@ export function createGuide(scene: THREE.Scene, side: "left" | "right") {
       return states[i] === 2 ? amber : states[i] === 1 ? teal : dim;
     }
     rect(4, 4, 504, 376, 40, "rgba(7,22,37,.96)");
-    text(left ? "LEWY   ·   RUCH" : "PRAWY   ·   EKRAN", 256, 52, 34, teal);
+    const accent = left ? "#ff918d" : teal;
+    text(left ? "LEWY   ·   HAMULEC" : "PRAWY   ·   GAZ", 256, 49, 33, accent);
     rect(93, 75, 326, 203, 100, "#213a50");
-    rect(212, 64, 88, 17, 8, color(0));
+    rect(156, 64, 200, 16, 8, color(0));
+    if (pressure > 0) rect(156, 64, 2 * pressure, 16, 8, accent);
     rect(left ? 419 : 75, 155, 18, 77, 9, color(1));
     const sx = left ? 176 : 336;
     rect(sx - 65, 110, 130, 130, 65, states[3] === 2 ? amber : teal);
@@ -85,30 +100,43 @@ export function createGuide(scene: THREE.Scene, side: "left" | "right") {
       rect(bx - 34, by - 34, 68, 68, 34, color(i));
       text((left ? "XY" : "AB")[i - 4], bx, by + 12, 36, "#071625");
     }
-    const pressed = !!(states[0] || states[1]);
+    const hint =
+      robot === "rider"
+        ? left
+          ? "↕ przód / tył"
+          : "↔ obrót w miejscu"
+        : robot === "teleop"
+          ? left
+            ? "↕ jazda   ↗ łuki"
+            : "↕ kamera   ↔ obrót"
+          : left
+            ? robot === "loona" ? "↕ przód / tył" : "↕ przód / tył   ↔ skręt"
+            : "↕ głowa   ↔ obrót w miejscu";
     text(
-      pressed
-        ? states[0] > states[1] || (states[0] === states[1] && states[0] === 2)
-          ? "Spust · bez funkcji"
-          : "Chwyt · bez funkcji"
-        : left
-          ? "Puść drążek, aby stanąć"
-          : "↕ wysokość   ↔ odległość",
+      robot !== "rider" && !left && states[3] === 2
+        ? "Klik · centruj głowę"
+        : hint,
       256,
-      316,
-      28,
-      pressed
-        ? Math.max(states[0], states[1]) === 2
-          ? amber
-          : teal
-        : "#effaff",
+      309,
+      29,
+      "#effaff",
     );
     text(
-      left ? "X  Wyjście     Y  Wolny" : "A  Reset     B  Stop",
+      pressure
+        ? (left ? "Hamulec" : "Gaz") + " · " + pressure + "%"
+        : states[1]
+          ? "Chwyt · bez funkcji"
+          : left
+            ? robot && robot !== "teleop"
+              ? "Klik  Profil    X  Wyjście"
+              : "X  Wyjście     Y  Wolny"
+            : robot === "rider"
+              ? "A  Reset    B  Stop"
+              : "Klik  Centruj   A  Reset   B  Stop",
       256,
-      358,
+      355,
       26,
-      dim,
+      pressure ? accent : dim,
     );
     map.needsUpdate = true;
   }
@@ -116,17 +144,26 @@ export function createGuide(scene: THREE.Scene, side: "left" | "right") {
     update(
       pad: Pad | undefined,
       p: DOMPointReadOnly | undefined,
-      head: DOMPointReadOnly | undefined,
+      viewer: XRRigidTransform | undefined,
+      robot?: Robot | "teleop",
     ) {
+      const threshold = sprite.visible ? 0.64 : 0.56;
       sprite.visible = false;
-      if (!pad || !p || !head || p.y < head.y - 0.64) return;
+      if (!pad || !p || !viewer) return;
+      const head = viewer.position;
+      if (p.y < head.y - threshold) return;
       const d = Math.hypot(p.x - head.x, p.y - head.y, p.z - head.z);
       if (d < 0.15) return;
-      sprite.position.set(p.x, p.y + 0.075, p.z);
       const w = Math.min(0.23, d * 0.42);
+      const [rx, ry, rz] = viewer.matrix;
+      const y = p.y + 0.075;
+      const lateral =
+        (p.x - head.x) * rx + (y - head.y) * ry + (p.z - head.z) * rz;
+      const shift = guideOffset(left, lateral, w);
+      sprite.position.set(p.x + shift * rx, y + shift * ry, p.z + shift * rz);
       sprite.scale.set(w, w * 0.75, 1);
       sprite.visible = true;
-      paint(pad);
+      paint(pad, robot);
     },
     dispose() {
       scene.remove(sprite);

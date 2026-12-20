@@ -14,3 +14,32 @@ export function allowed(method, url) {
       return false;
   }
 }
+
+// Only for the opt-in Playwright test. The browser context checks origin first.
+export function liveRequestAllowed(method, path, search, serverAction) {
+  if (path === "/xr/telemetry" || path === "/xr/supervision")
+    return method === "POST" && !search;
+  if (path === "/xr")
+    return method === "GET" || (method === "POST" && serverAction);
+  if (path.startsWith("/_next/")) return method === "GET";
+  return allowed(method, path + search);
+}
+
+// These dashboard polls stay blocked. Classify them only for the test report.
+const dashboardReads = new Set([
+  "/api/v1/queue/status",
+  "/api/v1/system/llm-servers/active",
+  "/api/v1/system/cost-mode",
+  "/api/v1/system/autonomy",
+  "/api/v1/system/status",
+  "/api/v1/config/runtime",
+  "/api/v1/metrics",
+  "/api/v1/tasks",
+  "/api/v1/models/usage",
+  "/api/v1/metrics/tokens",
+  "/api/v1/git/status",
+]);
+
+export function isDashboardRead(method, path) {
+  return method === "GET" && dashboardReads.has(path);
+}

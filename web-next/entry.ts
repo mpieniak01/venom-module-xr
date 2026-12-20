@@ -17,7 +17,7 @@ export type Stage =
   | "ended"
   | "rejected"
   | "failed";
-export function traceEntry() {
+export function traceEntry(save: (item: object) => Promise<void>) {
   const id = crypto.randomUUID?.() ?? "00000000-0000-0000-0000-000000000000";
   const start = performance.now();
   let seq = 0;
@@ -54,13 +54,6 @@ export function traceEntry() {
     } catch {
       /* Storage may be disabled. */
     }
-    if (document.querySelector('meta[name="venom-xr-telemetry"]')) {
-      void fetch("/xr/entry", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(item),
-        keepalive: true,
-      }).catch(() => {});
-    }
+    void save(item).catch(() => {});
   };
 }

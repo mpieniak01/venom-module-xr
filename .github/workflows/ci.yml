@@ -5,7 +5,7 @@ permissions:
 jobs:
   contract:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: venom-module-xr
@@ -17,8 +17,14 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           repository: mpieniak01/venom-module-loona
-          ref: 14c6d9fd7b5b928ce895c8bd051a82a9793301d0
+          ref: d90d8ef6adc9119302b4b914657721b4c207c1d4
           path: venom-module-loona
+          persist-credentials: false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: mpieniak01/Venom
+          ref: 3e30f710f95c34e217a4320478b354e8706295a6
+          path: host
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -26,10 +32,25 @@ jobs:
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
         with:
           python-version: "3.14"
-      - run: python -m pip install . pytest httpx
-      - run: python -m pytest -q tests
       - run: npm install --no-save --ignore-scripts typescript@5 @types/react@19 react@19 react-dom@19 three@0.184 @types/three@0.184 @types/webxr esbuild@0.28 iwer@2.9.2 playwright@1.64.1
-      - run: node_modules/.bin/tsc --noEmit --strict --skipLibCheck --jsx react-jsx --module esnext --moduleResolution bundler --target es2022 --types react,webxr web-next/page.tsx
+      - name: Install pinned pilot and host test dependencies
+        run: |
+          python -m pip install . ../venom-module-loona \
+            "loona-robot[http] @ git+https://github.com/mpieniak01/Loona-Robot.git@0f8d9ec8fd0bf18e9823feb27a766884306b6829" \
+            "httpx==0.28.1" "pydantic-settings==2.16.0" "pytest==9.0.3" "pytest-cov>=7,<8"
+          python -m pip check
+      - name: Verify XR and pilot together with in-memory transports
+        env:
+          ENV_FILE: /dev/null
+          PYTHONPATH: ${{ github.workspace }}/host
+        run: |
+          python -c "import loona_robot.controller, venom_module_loona.api.routes, venom_module_loona.battery"
+          python -m pytest -q tests --cov=venom_module_loona.teleop --cov-branch --cov-report=term-missing
+      - run: node_modules/.bin/tsc -p tsconfig.json
       - run: node --experimental-strip-types --test tests/web/*.test.*
       - run: node_modules/.bin/playwright install --with-deps chromium --only-shell
+      - run: node tests/web/fault-matrix.mjs
+      - run: node tests/web/command-flow.mjs
       - run: node tests/web/immersive.mjs
+      - run: node tests/web/quest-loss.mjs
+      - run: node tests/web/physical-panel.mjs

@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Simulator, hands, stick, type Pad } from "../../web-next/controls.ts";
+import {
+  ProfilePicker,
+  SafetyGate,
+  Simulator,
+  hands,
+  stick,
+  type Pad,
+} from "../../web-next/controls.ts";
 
 function pad(x = 0, y = 0, button = -1): Pad {
   return {
@@ -29,7 +36,7 @@ test("Touch handedness, deadzone, no hand tracking or stale devices", () => {
 test("stick requires centering after tracking loss, STOP or a long frame", () => {
   const sim = new Simulator();
   const idle = { left: pad(), right: pad() };
-  const run = { ...idle, left: pad(0, -1) };
+  const run = { right: pad(0, 0, 0), left: pad(0, -1) };
   sim.step(run, 0.1);
   assert.equal(sim.y, 0);
   for (const interruption of [
@@ -47,12 +54,152 @@ test("stick requires centering after tracking loss, STOP or a long frame", () =>
     assert.ok(!sim.moving);
   }
 });
-test("screen stays bounded and A restores defaults", () => {
+test("head tilt without gas, click and A reset", () => {
   const s = new Simulator();
-  for (let i = 0; i < 50; i++) s.step({ left: pad(), right: pad(1, -1) }, 0.1);
-  assert.equal(s.distance, 3.8);
-  assert.equal(s.height, 0.65);
+  const tilt = (v: number) => {
+    for (let i = 0; i < 20; i++) s.step({ left: pad(), right: pad(0, v) }, 0.1);
+  };
+  tilt(-1);
+  assert.equal(s.pitch, 30);
+  s.step({ left: pad(), right: pad(0, 0, 3) }, 0.1);
+  assert.equal(s.pitch, 0);
+  tilt(1);
+  assert.equal(s.pitch, -30);
   s.step({ left: pad(), right: pad(0, 0, 4) }, 0.1);
-  assert.equal(s.distance, 2.45);
-  assert.equal(s.height, 0);
+  assert.equal(s.pitch, 0);
+  assert.equal(s.y, 0);
+});
+test("analog drive, curve, reverse, isolated pivot and brake priority", () => {
+  const s = new Simulator();
+  const step = (left = pad(), right = pad()) => s.step({ left, right }, 0.1);
+  const gas = pad(0, 0, 0),
+    pivot = pad(1, 0, 0);
+  gas.buttons[0].value = 0.5;
+  step();
+  step(pad(), gas);
+  assert(!s.moving);
+  step(pad(1), gas);
+  assert(!s.moving);
+  step(pad(1, -1), gas);
+  assert.equal(s.speed, 0.5);
+  assert(s.heading > 0);
+  step(pad(0, 1), pivot);
+  assert(s.speed < 0);
+  assert.equal(s.spin, 0);
+  step(pad(), pivot);
+  assert(!s.moving);
+  step(pad(), gas);
+  step(pad(), pivot);
+  assert.equal(s.speed, 0);
+  assert(s.spin > 0);
+  step(pad(0, 0, 0), pivot);
+  assert(!s.moving);
+  step(pad(), pivot);
+  assert(!s.moving);
+  step();
+  step(pad(), pad(-1));
+  assert(!s.moving);
+  step();
+  step(pad(), pad(-1, 0, 0));
+  assert(s.spin < 0);
+});
+
+test("B blocks a deflected stick through release until neutral", () => {
+  const sim = new Simulator();
+  const idle = { left: pad(), right: pad() };
+  const forward = { right: pad(0, 0, 0), left: pad(0, -1) };
+  sim.step(idle, 0.05);
+  sim.step(forward, 0.05);
+  assert.ok(sim.moving);
+  const before = sim.y;
+  sim.step({ ...forward, right: pad(0, 0, 5) }, 0.05);
+  assert.equal(sim.moving, false);
+  sim.step(forward, 0.05);
+  assert.equal(sim.moving, false);
+  assert.equal(sim.y, before);
+  sim.step(idle, 0.05);
+  sim.step(forward, 0.05);
+  assert.ok(sim.y > before);
+});
+
+for (const [reason, change] of Object.entries({
+  release: { right: pad() },
+  left: { left: undefined },
+  right: { right: undefined },
+  disconnected: { connected: false },
+  missing: { frame: undefined },
+  stalled: { time: 340, frame: 3 },
+  pause: { seconds: 0.201 },
+  stop: { right: pad(0, 0, 5) },
+  brake: { left: pad(0, -1, 0) },
+})) {
+  test("guard latches after " + reason, () => {
+    const sim = new Simulator(new SafetyGate());
+    const right = pad(0, 0, 0),
+      left = pad(0, -1);
+    const feed = { time: 40, frame: 3, connected: true };
+    sim.step({ left, right }, 0.02, feed);
+    assert.equal(sim.moving, false);
+    sim.step({ left: pad(), right: pad() }, 0.02, feed);
+    sim.step({ left, right }, 0.02, feed);
+    assert(sim.moving);
+    const y = sim.y;
+
+    const fault = { left, right, seconds: 0.02, ...feed, ...change };
+    sim.step(fault, fault.seconds, fault);
+    assert.equal(sim.moving, false);
+    const recovered = { ...feed, time: 360, frame: 4 };
+    sim.step({ left, right }, 0.02, recovered);
+    sim.step({ left: pad(), right }, 0.02, recovered);
+    sim.step({ left, right }, 0.02, recovered);
+    assert.equal(sim.y, y);
+    sim.step({ left: pad(), right: pad() }, 0.02, recovered);
+    sim.step({ left, right }, 0.02, recovered);
+    assert(sim.y > y);
+  });
+}
+
+test("profile picker requires idle, fresh clicks and centered sticks", () => {
+  const menu = new ProfilePicker(),
+    idle = { left: pad(), right: pad() },
+    click = { ...idle, left: pad(0, 0, 3) };
+  const update = (input: typeof idle) => menu.update(input, "sim", true);
+  update(idle);
+  update({ ...click, right: pad(0, 0, 0) });
+  assert.equal(menu.choice, undefined);
+  update(idle);
+  update(click);
+  assert.equal(menu.choice, "sim");
+  update({ ...idle, left: pad(1) });
+  update({ ...idle, left: pad(1) });
+  assert.equal(menu.choice, "loona");
+  assert.equal(update({ ...click, right: pad(0, 0, 0) }), "sim");
+  update(idle);
+  assert.equal(update(click), "loona");
+  assert.equal(menu.choice, undefined);
+  update(idle);
+  update(click);
+  menu.update({}, "sim", true);
+  assert.equal(menu.choice, undefined);
+});
+test("device profiles restrict controls and reset virtual pose at change", () => {
+  const sim = new Simulator();
+  const step = (left = pad(), right = pad()) => sim.step({ left, right }, 0.1);
+  sim.select("loona");
+  step(pad(), pad(0, -1));
+  assert(sim.pitch > 0);
+  const start = sim.pitch;
+  step(pad(0, -0.6), pad(0, -1, 0));
+  assert.equal(sim.speed, 1);
+  assert.equal(sim.pitch, start);
+  step(pad(1, -1), pad(0, 0, 0));
+  assert(!sim.moving);
+  sim.select("rider");
+  assert(!sim.moving);
+  assert.equal(sim.y, 0);
+  assert.equal(sim.pitch, 0);
+  step(pad(), pad(0, -1));
+  assert.equal(sim.pitch, 0);
+  step(pad(), pad(-0.6, 0, 0));
+  assert.equal(sim.spin, -1);
 });

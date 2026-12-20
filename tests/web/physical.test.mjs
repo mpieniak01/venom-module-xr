@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { setImmediate as flush } from "node:timers/promises";
+import { build } from "esbuild";
+
+test("physical pilot: neutral, variable throttle, brake, head and link loss", async (t) => {
+  const bundle = await build({
+    stdin: { contents: 'export * from "./physical"; export * from "./supervisor"; export * from "./controls";', resolveDir: process.cwd() + "/web-next" },
+    platform: "node", format: "esm", bundle: true, write: false,
+  });
+  const { physicalPilot, supervisor, superviseFrame, Simulator, SafetyGate } =
+    await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
+  const calls = [];
+  let time = 0, fail = false, failure, stopOk = true;
+  globalThis.document = { documentElement: { lang: "pl" } };
+  t.after(() => { delete globalThis.document; });
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    if (url.endsWith("/stop")) {
+      calls.push("stop");
+      return { ok: stopOk };
+    }
+    const body = JSON.parse(opts.body);
+    calls.push(body);
+    if (failure) throw failure;
+    return { ok: !fail, status: fail ? 409 : 200, json: async () => ({ token: "t", state: { neutral: "ready", hold: "held", move: "moving" }[body.intent] }) };
+  });
+  const pilot = physicalPilot("test");
+  const sim = new Simulator(new SafetyGate());
+  sim.select("loona");
+  sim.continuousSteering = true;
+  const monitor = supervisor(pilot.exchange, () => time);
+  function pad(trigger, x, y) {
+    return { axes: [0,0,x,-y], buttons: [{value: trigger}] };
+  }
+  async function step(gas=0, drive=0, brake=0, turn=0, head=0, steer=0) {
+    time += 90;
+    const input = {left: pad(brake,steer,drive), right: pad(gas,turn,head)};
+    sim.step(input, .09, { time, frame:time, connected:true }, monitor.permitted);
+    pilot.sample(sim, input, time);
+    superviseFrame(sim, monitor);
+    await flush();
+  }
+  await step(1,1);
+  assert.equal(calls.length, 0);
+  await step(); await step();
+  await step(.5,1); await step(1,1);
+  assert.deepEqual(calls.slice(-2).map(c => [c.speed,c.direction]), [[20,"forward"],[40,"forward"]]);
+  assert.equal(pilot.accepted,40);
+  await step(1,1,0,0,0,-1);
+  assert.equal(calls.at(-1).steer,-100);
+  await step(1,1,0,0,0,1);
+  assert.equal(calls.at(-1).steer,100);
+  await step(1,1,1);
+  assert.equal(pilot.accepted,0);
+  assert.equal(calls.at(-1), "stop");
+  await step(1,1);
+  assert.equal(calls.at(-1), "stop");
+  await step(); await step();
+  await step(0,0,0,0,1);
+  assert.ok(calls.at(-1).head > 400);
+  await step();
+  assert.equal(calls.at(-1).head, undefined);
+  await step(.5,0,0,-1);
+  assert.equal(calls.at(-1).direction, "left");
+  await step(.5,0,0,1);
+  assert.equal(calls.at(-1),"stop");
+  await step(); await step();
+  fail = true;
+  await step(.8,-1);
+  assert.equal(calls.at(-1),"stop");
+  assert.match(pilot.error,/HTTP 409/);
+  const count = calls.length;
+  await step(); await step(1,1);
+  assert.equal(calls.length,count);
+  failure = new DOMException("", "TimeoutError");
+  const slow = physicalPilot("test");
+  await slow.exchange({token:"",intent:"neutral"});
+  assert.match(slow.error, /na czas/);
+  assert.equal(calls.at(-1), "stop");
+  failure = new TypeError("fetch failed");
+  const disconnected = physicalPilot("test");
+  await disconnected.exchange({token:"",intent:"neutral"});
+  assert.match(disconnected.error, /niedostępny/);
+  assert.equal(calls.at(-1), "stop");
+  stopOk = false;
+  const uncertain = physicalPilot("test");
+  await uncertain.exchange({token:"",intent:"neutral"});
+  assert.match(uncertain.error, /STOP niepotwierdzony/);
+  assert.equal(calls.at(-1), "stop");
+});
