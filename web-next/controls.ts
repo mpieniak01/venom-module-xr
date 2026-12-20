@@ -200,6 +200,7 @@ export class Simulator {
   robot: Robot = "sim";
   // Only live teleop accepts a steering angle. Offline panel fixtures use discrete commands.
   continuousSteering = false;
+  transition = false;
   private pivotBlocked = false;
   select(robot: Robot) {
     this.robot = robot;
@@ -208,6 +209,7 @@ export class Simulator {
     this.pause("zmiana profilu");
   }
   pause(reason: string) {
+    this.transition = false;
     this.headActive = false;
     this.ready = this.moving = this.requested = false;
     this.speed = this.spin = 0;
@@ -222,9 +224,11 @@ export class Simulator {
     this.moving = this.requested = false;
     this.speed = this.spin = 0;
     this.ready = this.guard.allow({ left, right }, seconds, feed);
+    if (!this.ready) this.transition = false;
     if (!left || !right || right.buttons[5]?.pressed) return;
     if (right.buttons[4]?.pressed) {
-      this.x = this.y = this.heading = this.pitch = 0;
+      this.x = this.y = this.heading = 0;
+      if (!this.continuousSteering) this.pitch = 0;
       return;
     }
     if (!this.ready && !this.guard.neutral) return;
@@ -233,12 +237,12 @@ export class Simulator {
     if (!pivot) this.pivotBlocked = false;
     else if (drive || steer) this.pivotBlocked = true;
     const free = this.robot === "sim";
-    if (free || (this.robot === "loona" && this.guard.neutral)) {
+    const analog = free || (this.robot === "loona" && this.continuousSteering);
+    if (analog || (this.robot === "loona" && this.guard.neutral)) {
       this.headActive = !!(lift || right.buttons[3]?.pressed);
       if (right.buttons[3]?.pressed) this.pitch = 0;
       else this.pitch = clamp(this.pitch + lift * seconds * 45, -30, 30);
     }
-    const analog = free || (this.robot === "loona" && this.continuousSteering);
     if (!analog && this.ready && steer) {
       this.pause("wycentruj skręt · użyj prawego drążka");
       return;

@@ -1,4 +1,4 @@
-"""5A–5C: verify the manual pilot with a deterministic clock and no device."""
+"""5A–7D: verify the manual and streamed pilots with a deterministic clock and no device."""
 
 import json
 import subprocess
@@ -23,6 +23,7 @@ class Transport:
     battery = battery_at = firmware = volume = brightness = None
     now = 0.0
     polls = 0
+    poll_limit = 50
 
     def __init__(self):
         self.writes = []
@@ -36,7 +37,7 @@ class Transport:
 
     def receive_until(self, _receive, wait):
         self.polls += 1
-        assert self.polls < 50, "unexpected pilot loop"
+        assert self.polls < self.poll_limit, "unexpected pilot loop"
         self.now += wait
         if self.on_poll:
             self.on_poll()
@@ -455,7 +456,7 @@ def stream(rig, monkeypatch, api):
     monkeypatch.setattr(teleop, "monotonic", lambda: robot.now)
     monkeypatch.setattr(LoonaReservation, "status", lambda *_: routes.ReservationState(phase="reserved", generation=3))
     pilot.drive_state = "stop_sent"
-    pilot.media = SimpleNamespace(client_id="a"*36, phase="connected", status=lambda: {})
+    pilot.media = SimpleNamespace(client_id="a"*36, phase="connected", status=lambda: {}, process_messages=lambda _: None)
     pilot.readings = {"battery": 80, "battery_sample_at": 0}
     pilot.readings_at = 0
 
@@ -514,7 +515,7 @@ def test_live_refuses_unsafe_input(rig, stream, reason):
     assert not robot.writes
 
 
-@pytest.mark.parametrize("reason", ["brake", "loss", "camera", "change", "limit"])
+@pytest.mark.parametrize("reason", ["brake", "loss", "camera", "change", "frame"])
 def test_live_speed_and_independent_stop(rig, stream, reason):
     pilot, robot = rig
     token = stream().json()["token"]
@@ -523,7 +524,7 @@ def test_live_speed_and_independent_stop(rig, stream, reason):
     token = stream(token, 2, "move", direction="forward", speed=8).json()["token"]
     command, pilot.pending, pilot.moving = pilot.pending, None, True
     steps = deque()
-    assert pilot._start_pulse(robot, command, steps) == 2
+    assert pilot._start_pulse(robot, command, steps) == .3
     assert steps.popleft() == (0, 8, 270)
     robot.now = .08
     token = stream(token, 3, "move", direction="forward", speed=24).json()["token"]
@@ -534,12 +535,11 @@ def test_live_speed_and_independent_stop(rig, stream, reason):
         pilot.media.phase = "disconnected"
     elif reason == "change":
         assert stream(token, 4, "move", direction="backward", speed=8).status_code == 409
-    elif reason == "limit":
-        for i in range(2, 20):
-            robot.now = i / 10
-            token = stream(token, 4+i, "move", direction="forward", speed=8).json()["token"]
-            steps.popleft()
-        robot.now = 2
+    elif reason == "frame":
+        robot.now = .25
+        token = stream(token, 3, "move", direction="forward", speed=8).json()["token"]
+        assert pilot.control.until == pytest.approx(.38)
+        robot.now = .39
     else:
         robot.now = .36
     assert stopped.wait(.5)
@@ -557,7 +557,7 @@ def test_steer_without_releasing_throttle(rig, stream, direction, angles):
         token = stream(token, i + 2, "move", direction=direction, speed=12, steer=steer).json()["token"]
         if not i:
             command, pilot.pending, pilot.moving = pilot.pending, None, True
-            assert pilot._start_pulse(robot, command, steps) == 2
+            assert pilot._start_pulse(robot, command, steps) == .3
         assert steps.popleft() == (robot.now, 12, angles[i])
     pilot.submit("stop", {})
 
@@ -575,27 +575,128 @@ def test_no_arc_on_pivot_or_neutral(rig, stream):
 def test_continuous_control_through_sdk_loop(rig, stream, api):
     pilot, robot = rig
     robot.battery, robot.battery_at = 80, 0
-    pilot.media.process_messages = lambda _: None
     samples = []
-    poses = []
-    robot.drive = lambda **pose: poses.append((pose["speed"], pose["left_waist"]))
-    robot.steer = lambda angle=None, speed=40: samples.append((angle, speed if angle else 0))
+
+    def drive(**pose):
+        assert pose["left_waist"] == pose["right_waist"]
+        samples.append((pose["radian"], pose["speed"], pose["left_waist"]))
+
+    robot.drive = drive
     token = stream().json()["token"]
     token = stream(token, 2, head=450).json()["token"]
 
     def advance():
         nonlocal token
         if robot.polls in (1, 2, 3):
-            token = stream(token, robot.polls + 2, "move", direction="forward", speed=robot.polls * 8).json()["token"]
+            head = (None, 490, 320)[robot.polls - 1]
+            token = stream(token, robot.polls + 2, "move", direction="forward",
+                           speed=robot.polls * 8, head=head).json()["token"]
         elif robot.polls == 4:
+            # Supersede an unsent sample. STOP must retain only the last sent pose.
+            stream(token, 6, "move", direction="forward", speed=30, head=550).raise_for_status()
             assert api.post(PREFIX + "/stop").status_code == 202
+            assert stream().json()["detail"] == "TELEOP_NEUTRAL"
         elif robot.polls == 5:
+            token = stream(frame=7).json()["token"]
+            stream(token, 8, "move", direction="backward", speed=12).raise_for_status()
+        elif robot.polls == 6:
+            assert api.post(PREFIX + "/stop").status_code == 202
+        elif robot.polls == 7:
             pilot.media = None
             pilot.submit("close", {})
 
     robot.on_poll = advance
     pilot.drive_session(robot)
-    assert poses == [(0, 450)]
-    assert samples[:3] == [(270, 8), (270, 16), (270, 24)]
-    assert samples[3:] and all(sample == (None, 0) for sample in samples[3:])
+    assert samples[:7] == [
+        (0, 0, 450), (270, 8, 450), (270, 16, 490), (270, 24, 320),
+        (0, 0, 320), (90, 12, 320), (0, 0, 320),
+    ]
+    assert not any(speed for _, speed, _ in samples[7:])
     assert pilot.control is None
+
+
+def test_hold_pose_can_be_folded_into_first_movement(rig, stream):
+    pilot, _ = rig
+    token = stream().json()["token"]
+    token = stream(token, 2, "hold", head=340).json()["token"]
+    queued_pose = pilot.pending
+    stream(token, 3, "move", direction="right", speed=10).raise_for_status()
+    assert queued_pose["state"] == "cancelled"
+    assert pilot._steer_head() == 340
+    assert pilot.pending["action"] == "turn-stop"
+
+
+def test_reject_incompatible_sdk_without_attempting_motion(rig, stream, monkeypatch):
+    pilot, robot = rig
+    monkeypatch.delattr(sdk.Pilot, "_pulse_deadline")
+    assert stream().json()["detail"] == "TELEOP_INCOMPATIBLE_SDK"
+    assert not robot.writes and not pilot.pending
+
+
+@pytest.mark.parametrize("fresh", [True, False])
+def test_long_run_uses_fresh_readings_and_expires_without_them(rig, stream, fresh):
+    pilot, robot = rig
+    robot.battery, robot.battery_at = 80, 0
+    robot.poll_limit = 650
+    probes = []
+    token = stream().json()["token"]
+    token = stream(token, 2, "move", direction="forward", speed=12).json()["token"]
+
+    def readings(*, details):
+        probes.append(robot.now)
+        if fresh:
+            robot.battery_at = robot.now
+            pilot.update_readings(robot, received=True)
+
+    def advance():
+        nonlocal token
+        if robot.writes[-1][1] is None:
+            pilot.media = None
+            pilot.submit("close", {})
+            return
+        if robot.now >= 32:
+            assert fresh
+            pilot.submit("stop", {})
+            return
+        if robot.now > 30 and not fresh:
+            assert stream(token, robot.polls + 2, "move", direction="forward",
+                          speed=12).json()["detail"] == "TELEOP_NOT_READY"
+            return
+        token = stream(token, robot.polls + 2, "move", direction="forward", speed=12).json()["token"]
+
+    robot.on_poll = advance
+    robot.request_readings = readings
+    pilot.drive_session(robot)
+    assert len(probes) >= 2
+    stops = [at for at, angle in robot.writes if angle is None]
+    assert stops[0] == pytest.approx(32 if fresh else 30, abs=.07)
+    assert all(at < stops[0] for at, angle in robot.writes if angle is not None)
+    assert pilot.control is None
+
+
+def test_pending_drive_rejects_update_after_shorter_sdk_deadline(rig, stream):
+    pilot, robot = rig
+    token = stream().json()["token"]
+    token = stream(token, 2, "move", direction="forward", speed=8, head=450).json()["token"]
+    # Model an earlier SDK cutoff while the XR lease and video are still fresh.
+    pilot._movement_until = robot.now = 0.1
+    assert robot.now < pilot.control.until
+    reply = stream(token, 3, "move", direction="forward", speed=12, head=425)
+    assert reply.status_code == 409 and reply.json()["detail"] == "TELEOP_EXPIRED"
+    assert pilot.control is None and pilot.pending["action"] == "stop"
+    assert not robot.writes
+
+
+def test_latest_pending_target_never_extends_initial_deadline(rig, stream):
+    pilot, robot = rig
+    token = stream().json()["token"]
+    token = stream(token, 2, "move", direction="forward", speed=8, head=450).json()["token"]
+    startup = pilot._movement_until
+    robot.now = .1
+    stream(token, 3, "move", direction="forward", speed=12, head=425).raise_for_status()
+    assert pilot._movement_until == pilot.control.until == startup
+    assert (pilot.control.speed, pilot.control.head) == (12, 425)
+    command, pilot.pending, pilot.moving = pilot.pending, None, True
+    robot.now = startup
+    assert pilot._start_pulse(robot, command, deque()) == 0
+    assert not robot.writes

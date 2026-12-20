@@ -1,5 +1,7 @@
 # XR 6B–6E · napęd i głowa Loony
 
+> Opis historyczny wersji 0.3.0. [Aktualne sterowanie i próba 7G](phase-7.md).
+
 ## Uruchomienie
 
 Zarezerwuj pilota w panelu Loony. W [Venom XR](http://localhost:3300/xr) włącz kamerę i poczekaj na ruchomy obraz. Podczas testów fizycznych zapewnij wolne miejsce, płaską podłogę i bezpośredni nadzór przy robocie. W goglach potrzebujesz drugiej osoby do obserwacji i zatrzymania robota.

@@ -132,7 +132,9 @@ export function createGuide(scene: THREE.Scene, side: "left" | "right") {
               : "X  Wyjście     Y  Wolny"
             : robot === "rider"
               ? "A  Reset    B  Stop"
-              : "Klik  Centruj   A  Reset   B  Stop",
+              : robot === "teleop"
+                ? "Klik  Centruj   A / B  Stop"
+                : "Klik  Centruj   A  Reset   B  Stop",
       256,
       355,
       26,

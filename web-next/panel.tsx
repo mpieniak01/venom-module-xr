@@ -222,13 +222,14 @@ export default function XRPanel({
         if (state.phase === "closed") {
           media.current = null;
           setCamera(false);
-          setMessage(
-            state.issue === "inUse"
-              ? "Zamknij podgląd w drugiej karcie i spróbuj ponownie."
-              : state.issue
-                ? "Brak obrazu. Poprzedni podgląd może się jeszcze zamykać. Sprawdź rezerwację i WebRTC."
-                : "",
-          );
+          const issue: string | undefined = state.issue;
+          if (issue === "stopping") {
+            setMessage("Jazda zablokowana. Loona nie potwierdziła zamknięcia poprzedniego podglądu. Spróbuj ponownie za chwilę.");
+          } else if (issue === "inUse") {
+            setMessage("Zamknij podgląd w drugiej karcie i spróbuj ponownie.");
+          } else {
+            setMessage(issue ? "Brak obrazu. Sprawdź rezerwację pilota i połączenie WebRTC." : "");
+          }
         } else {
           setMessage(live.current ? "" : "Oczekiwanie na obraz z Loony…");
         }
@@ -729,7 +730,7 @@ export default function XRPanel({
                     {padProfile && padProfile !== "sim" ? (
                       <span>
                         {physical
-                          ? "W/S jazda · A/D łuk · ←/→ obrót · ↑/↓ kamera na postoju"
+                          ? "W/S jazda · A/D łuk · ←/→ obrót · ↑/↓ kamera także w ruchu"
                           : "W/S jazda · " + profiles[padProfile].turn + " ←/→ · " + profiles[padProfile].head}
                       </span>
                     ) : (

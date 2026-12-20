@@ -13,6 +13,7 @@ export function supervisor(
     sent = -Infinity,
     deadline = -Infinity;
   let generation = 0;
+  let transitionUntil = 0;
   let pending = false,
     closed = false,
     interrupted = false;
@@ -28,7 +29,8 @@ export function supervisor(
     void exchange({ token: grant.token, intent })
       .then((next) => {
         if (id !== generation) {
-          void exchange({ token: next.token, intent: "stop" }).catch(() => {});
+          // An already discarded physical reply has no token to revoke.
+          if (next.token) void exchange({ token: next.token, intent: "stop" }).catch(() => {});
           return;
         }
         failed = false;
@@ -63,7 +65,25 @@ export function supervisor(
         !closed && !interrupted && grant.state === "moving" && now() < deadline
       );
     },
-    tick(intent: Intent) {
+    changeDirection() {
+      const time = now();
+      if (closed || failed || (transitionUntil
+        ? time >= transitionUntil
+        : interrupted || time >= deadline)) return "expired";
+      if (!transitionUntil) {
+        this.tick("stop");
+        transitionUntil = time + leaseMs;
+      } else if (!pending && grant.state === "ready" && time < deadline) {
+        interrupted = false;
+        transitionUntil = 0;
+        return "ready";
+      } else {
+        this.tick("neutral", true);
+      }
+      return "waiting";
+    },
+    tick(intent: Intent, transitioning = false) {
+      if (!transitioning) transitionUntil = 0;
       if (closed) return { ready: false, moving: false };
       const time = now();
       if (intent === "move" && !interrupted && time >= deadline)
@@ -109,6 +129,15 @@ export function superviseFrame(
   const { guard } = sim;
   let status = sim.moving ? "Ruch wirtualny" : guard.status;
   if (!monitor) return { permitted: false, status };
+  if (sim.transition) {
+    // The pilot must finish STOP and accept a new neutral sample. No wheel
+    // command is queued here. Read the actual direction again next frame.
+    const result = monitor.changeDirection();
+    if (result === "ready") sim.transition = false;
+    if (result !== "expired") return { permitted: false, status: "STOP · zmiana kierunku" };
+    sim.pause("zmiana kierunku · puść gaz i wycentruj drążki");
+    status = guard.status;
+  }
   const intent = guard.neutral
     ? "neutral"
     : sim.ready
