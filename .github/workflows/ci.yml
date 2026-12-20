@@ -6,14 +6,30 @@ jobs:
   contract:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: venom-module-xr
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
+          path: venom-module-xr
           persist-credentials: false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: mpieniak01/venom-module-loona
+          ref: 14c6d9fd7b5b928ce895c8bd051a82a9793301d0
+          path: venom-module-loona
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
         with:
           python-version: "3.14"
       - run: python -m pip install . pytest httpx
       - run: python -m pytest -q tests
-      - run: npm install --no-save --ignore-scripts typescript@5 @types/react@19
-      - run: node_modules/.bin/tsc --noEmit --strict --skipLibCheck --jsx preserve --target es2022 --types react web-next/page.tsx
+      - run: npm install --no-save --ignore-scripts typescript@5 @types/react@19 react@19 react-dom@19 three@0.184 @types/three@0.184 @types/webxr esbuild@0.28 iwer@2.9.2 playwright@1.64.1
+      - run: node_modules/.bin/tsc --noEmit --strict --skipLibCheck --jsx react-jsx --module esnext --moduleResolution bundler --target es2022 --types react,webxr web-next/page.tsx
+      - run: node --experimental-strip-types --test tests/web/*.test.*
+      - run: node_modules/.bin/playwright install --with-deps chromium --only-shell
+      - run: node tests/web/immersive.mjs

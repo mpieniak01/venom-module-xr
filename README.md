@@ -1,30 +1,45 @@
-# Venom XR
+# Venom XR 0.2.0
 
-Opcjonalny moduł Venoma dla gogli XR. Pierwszym urządzeniem testowym jest Meta Quest 3.
+Opcjonalny moduł Venoma dla Meta Quest 3. Faza 2 łączy podgląd WebRTC z Loony z symulacją w WebXR. Kontrolery zmieniają wyłącznie lokalny stan sceny. Rezerwację i fizyczny STOP obsługuje osobny panel Loony.
 
-## Zakres 0.1.0
+## Podgląd przez USB
 
-- GET `/api/xr/v1/status` zwraca tryb pracy modułu. Odpowiedź nie potwierdza obecności gogli.
-- Strona `/xr` po wybraniu **Test WebXR** sprawdza bezpieczny kontekst, WebRTC i dostępność sesji VR oraz AR w bieżącej przeglądarce. ✓ oznacza obsługę, ✗ brak obsługi, — brak API, ? błąd zapytania.
-- Test nie otwiera sesji immersyjnej, kamer ani mikrofonu. Nie wysyła poleceń do robotów.
+W katalogu `modules` Venoma umieść obok siebie repozytoria `venom-module-xr` i `venom-module-loona`. Potrzebny jest działający Venom na porcie 3300 i zależności frontendu hosta. Z katalogu XR w WSL uruchom
+
+```sh
+test -e node_modules || ln -s ../../web-next/node_modules node_modules
+node scripts/preview.mjs
+```
+
+Na komputerze z ADB wykonaj `adb -s SERIAL reverse tcp:3318 tcp:3318` dla swoich gogli. Otwórz http://localhost:3318/xr w przeglądarce Questa. Po odłączeniu kabla ponów przekierowanie. Serwer nasłuchuje lokalnie i ogranicza dostęp do API według `scripts/policy.mjs`.
+
+1. Zarezerwuj Loonę w Venomie i zamknij inne podglądy jej kamery.
+2. Wybierz **Włącz kamerę Loony**, zaczekaj na obraz i wybierz **Wejdź do VR**. Symulacja działa też bez kamery.
+3. Po wyjściu z VR wybierz **Zamknij podgląd**. Jeśli po uśpieniu obraz nie wraca, zamknij i ponownie otwórz podgląd. Sprawdź rezerwację po restarcie backendu.
+
+| Touch | Funkcja |
+| --- | --- |
+| Prawy spust i lewy drążek | Ruch znacznika na mapie |
+| Prawy drążek | Wysokość i odległość ekranu |
+| A | Reset ustawień |
+| B | Zatrzymanie symulacji. Nie zatrzymuje fizycznego robota |
+| X | Wyjście z VR |
+
+Po utracie śledzenia lub zatrzymaniu zwolnij spust i wciśnij go ponownie. Obraz z kamery jest płaski, wyświetlany na ekranie w przestrzeni VR. Klient multimediów Loony może przekazywać klatki do lokalnego backendu.
 
 ## Integracja
 
-Klonuj repozytorium do `modules/venom-module-xr` w katalogu Venoma. Zachowaj osobną historię Git.
-Aby włączyć moduł, dopisz `manifest:/pełna/ścieżka/modules/venom-module-xr/module.json` do istniejącej listy `API_OPTIONAL_MODULES`, ustaw `NEXT_PUBLIC_FEATURE_XR=true` i odśwież nawigację modułów zgodnie z instrukcją hosta. Zastosuj profil przy planowanym uruchomieniu Venoma. WebXR wymaga bezpiecznego kontekstu przeglądarki.
+GET `/api/xr/v1/status` opisuje moduł bez wykrywania sprzętu. Aby zarejestrować moduł przy planowanym wdrożeniu, dopisz `manifest:/pełna/ścieżka/modules/venom-module-xr/module.json` do istniejącej listy `API_OPTIONAL_MODULES`, ustaw `NEXT_PUBLIC_FEATURE_XR=true` i odśwież nawigację zgodnie z instrukcją hosta. WebXR wymaga zaufanego HTTPS lub localhost.
 
-## Rozwój
+## Testy bez sprzętu
 
-Uruchom w katalogu modułu w środowisku Python 3.13+ z FastAPI, pytest i httpx.
-
-```sh
-python -m pytest -q tests
-```
-
-W katalogu Venoma sprawdź kontrakt modułu.
+W katalogu XR z Node 24, Chromium dla Playwright i środowiskiem Pythona Venoma wykonaj
 
 ```sh
+npm install --prefix build/qa --ignore-scripts --no-save iwer@2.9.2
+node --experimental-strip-types --test tests/web/*.test.*
+node tests/web/immersive.mjs
+../../.venv/bin/python -m pytest -q tests
+cd ../..
 .venv/bin/python scripts/check_optional_modules_contracts.py --manifest modules/venom-module-xr/module.json
 ```
-
-Kolejne prace prowadź na krótkich gałęziach w tym repozytorium. Najpierw sprawdź odczyt kontrolerów i ruchu głowy w symulacji. Rezerwacja, STOP i obsługa sprzętu pozostają w module robota. Testy automatyczne nie mogą wymagać fizycznego urządzenia.

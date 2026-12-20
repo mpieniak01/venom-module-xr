@@ -1,0 +1,87 @@
+// Offline integration test. No network request reaches a robot or Venom.
+import { chromium } from "playwright";
+import { build } from "esbuild";
+import assert from "node:assert/strict";
+
+async function bundle(contents) {
+  const result = await build({
+    stdin: { contents, loader: "tsx", resolveDir: process.cwd() },
+    nodePaths: ["build/qa/node_modules"],
+    write: false,
+    bundle: true,
+    jsx: "automatic",
+    minify: true,
+  });
+  return result.outputFiles[0].text;
+}
+
+const browser = await chromium.launch({
+  args: ["--enable-unsafe-swiftshader"],
+});
+try {
+  const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
+  const errors = [],
+    requests = [];
+  page.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.error(e.message);
+  });
+  await page.route("**/*", (route) => {
+    requests.push(route.request().url());
+    return route.fulfill({ contentType: "text/html", body: "<main></main>" });
+  });
+  await page.goto("http://localhost:3318/xr");
+  await page.addScriptTag({
+    content: await bundle(`
+    import {XRDevice,metaQuest3} from "iwer";
+    window.device=new XRDevice(metaQuest3);
+    window.device.installRuntime({forceInstall:true});
+    window.labels=new Set();
+    const original=CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText=function(text,...args){
+      window.labels.add(text);
+      return original.call(this,text,...args);
+    };
+  `),
+  });
+  await page.addScriptTag({
+    content: await bundle(`
+    import {createRoot} from "react-dom/client";
+    import App from "./web-next/page";
+    createRoot(document.querySelector("main")).render(<App/>);
+  `),
+  });
+  page.setDefaultTimeout(10000);
+  await page.getByText("Wejdź do VR", { exact: true }).click();
+  await page.waitForFunction(
+    () => window.labels.has("L  OK") && window.labels.has("R  OK"),
+  );
+  await page.evaluate(() => {
+    window.device.controllers.left.updateAxes("thumbstick", 0, -1);
+    window.device.controllers.right.updateButtonValue("trigger", 1);
+  });
+  await page.waitForFunction(() => window.labels.has("●   RUCH WIRTUALNY"));
+  await page.evaluate(() => {
+    window.labels.clear();
+    window.device.controllers.right.updateButtonValue("b-button", 1);
+    window.device.controllers.right.updateAxes("thumbstick", 1, 0);
+  });
+  await page.waitForFunction(() => window.labels.has("■   POSTÓJ"));
+  await page.evaluate(() =>
+    window.device.controllers.right.updateButtonValue("b-button", 0),
+  );
+  await page.waitForFunction(() =>
+    Array.from(window.labels).some((l) => l.endsWith(" m") && l !== "2.45 m"),
+  );
+  await page.evaluate(() =>
+    window.device.controllers.left.updateButtonValue("x-button", 1),
+  );
+  await page.getByText("Wejdź do VR", { exact: true }).waitFor();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests, ["http://localhost:3318/xr"]);
+  console.log(
+    "VR entered, both Touch controllers detected, simulation moved, X exited. Zero API calls.",
+  );
+} finally {
+  await browser.close();
+}

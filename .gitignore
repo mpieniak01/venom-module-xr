@@ -15,7 +15,7 @@ htmlcov/
 .env.*
 
 # Node/Next (module-local frontend)
-node_modules/
+node_modules
 .next/
 out/
 .turbo/
