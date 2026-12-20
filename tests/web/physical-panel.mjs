@@ -1,4 +1,5 @@
 // Both entry paths, with a video canvas, IWER and an in-memory pilot. No network.
+import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
@@ -47,6 +48,16 @@ const { outputFiles } = await build({
   plugins: [{
     name: "fixture",
     setup(builder) {
+      // Replay exercises input, canvas HUD, video and the real control clock.
+      // Avoid software GPU stalls on CI. immersive.mjs covers stereo rendering.
+      if (process.argv.includes("--trace-course")) {
+        builder.onLoad({filter:/\/web-next\/scene\.ts$/}, async ({path}) => {
+          const source = await readFile(path, "utf8");
+          const draw = "renderer.render(scene, camera);";
+          assert.ok(source.includes(draw));
+          return {contents: source.replace(draw, "scene.updateMatrixWorld();"), loader:"ts"};
+        });
+      }
       builder.onResolve({filter:/loona-webrtc/}, args => ({path:args.path, namespace:"fixture"}));
       builder.onLoad({filter:/.*/, namespace:"fixture"}, () => ({contents:fakeCamera}));
     },
@@ -80,7 +91,8 @@ try {
       for (let i=0; i<100 && !predicate(calls.at(-1)); ++i) await delay(25);
       if (!predicate(calls.at(-1))) {
         const gate = await page.locator("[data-xr-gate]").allTextContents();
-        assert.fail(JSON.stringify({headset, gate, recent:calls.slice(-3)}));
+        const hud = await page.evaluate(() => window.hud?.["90,960"]);
+        assert.fail(JSON.stringify({headset, gate, hud, recent:calls.slice(-3)}));
       }
     }
     await page.goto("http://localhost:3300/xr" + (headset ? "?iwer" : ""));
