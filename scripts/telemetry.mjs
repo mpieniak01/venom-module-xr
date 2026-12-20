@@ -35,6 +35,45 @@ export function valid(v) {
   );
 }
 
+export function validEntry(v) {
+  return (
+    !!v &&
+    typeof v === "object" &&
+    Object.keys(v).length === 12 &&
+    typeof v.id === "string" &&
+    /^[a-f0-9-]{36}$/.test(v.id) &&
+    [
+      "outside",
+      "camera",
+      "ready",
+      "unsupported",
+      "pointer",
+      "cancel",
+      "click",
+      "request",
+      "waiting",
+      "granted",
+      "import",
+      "renderer",
+      "binding",
+      "bound",
+      "frame",
+      "ended",
+      "rejected",
+      "failed",
+    ].includes(v.stage) &&
+    ["seq", "elapsedMs"].every(
+      (k) => Number.isSafeInteger(v[k]) && v[k] >= 0,
+    ) &&
+    ["trusted", "activation", "secure", "focus", "visible", "xr"].every(
+      (k) => typeof v[k] === "boolean",
+    ) &&
+    [true, false, null].includes(v.policy) &&
+    typeof v.error === "string" &&
+    /^[A-Za-z]{0,48}$/.test(v.error)
+  );
+}
+
 export async function collect(
   req,
   res,
@@ -55,11 +94,12 @@ export async function collect(
       if (body.length > 1024) return reply(413);
     }
     const data = JSON.parse(body);
-    if (!valid(data)) return reply(400);
+    const entry = req.url === "/xr/entry";
+    if (!(entry ? validEntry(data) : valid(data))) return reply(400);
     const received = new Date().toISOString();
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await appendFile(
-      join(dir, received.slice(0, 10) + ".jsonl"),
+      join(dir, received.slice(0, 10) + (entry ? ".entry.jsonl" : ".jsonl")),
       JSON.stringify({ received, ...data }) + "\n",
       { mode: 0o600, flush: true },
     );

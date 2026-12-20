@@ -10,8 +10,10 @@ export async function enter(
   video: HTMLVideoElement,
   live: () => boolean,
   onEnd: (summary: string) => void,
+  trace: (stage: "renderer" | "binding" | "bound" | "frame") => void,
 ) {
   const check = new SessionCheck();
+  trace("renderer");
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType("local");
@@ -86,7 +88,10 @@ export async function enter(
     previous = 0;
   });
   try {
+    trace("binding");
     await renderer.xr.setSession(session);
+    trace("bound");
+    let rendered = false;
     if (closed) return;
     renderer.setAnimationLoop((time, frame) => {
       if (!frame || closed) return;
@@ -161,6 +166,10 @@ export async function enter(
         lastHUD = time;
       }
       renderer.render(scene, camera);
+      if (!rendered && pose && session.visibilityState === "visible") {
+        rendered = true;
+        trace("frame");
+      }
     });
   } catch (error) {
     await session.end().catch(() => {});

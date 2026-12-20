@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { LoonaMediaSession } from "../../venom-module-loona/web-next/lib/loona-webrtc";
+import { traceEntry } from "./entry";
 import { lastReport } from "./telemetry";
 import { Simulator } from "./controls";
 import { drawHUD, width, height, screen } from "./hud";
@@ -19,6 +20,9 @@ export default function XRPage() {
   const live = useRef(false);
   const session = useRef<XRSession | null>(null);
   const [report, setReport] = useState("");
+  const entry = useRef<ReturnType<typeof traceEntry> | null>(null);
+  const [pending, setPending] = useState(false);
+  const [diagnosis, setDiagnosis] = useState("");
   const [vr, setVR] = useState(false);
   const [camera, setCamera] = useState(false);
   const [message, setMessage] = useState("");
@@ -34,6 +38,7 @@ export default function XRPage() {
       ([v, a]) => {
         if (!active) return;
         setAvailable(v);
+        traceEntry()(v ? "ready" : "unsupported");
         setSupport(
           [
             window.isSecureContext
@@ -52,6 +57,20 @@ export default function XRPage() {
       void session.current?.end().catch(() => {});
       media.current?.close();
     };
+    const otherClick = (event: MouseEvent) => {
+      if (
+        session.current ||
+        !(event.target instanceof Element) ||
+        !canvas.current?.closest("section")?.contains(event.target)
+      )
+        return;
+      if (event.target.closest("[data-xr-enter]")) return;
+      traceEntry()(
+        event.target.closest("button") ? "camera" : "outside",
+        event.isTrusted,
+      );
+    };
+    document.addEventListener("click", otherClick, true);
     const resume = () => {
       if (!document.hidden) resumeVideo(video.current);
     };
@@ -59,6 +78,7 @@ export default function XRPage() {
     window.addEventListener("pagehide", cleanup);
     return () => {
       active = false;
+      document.removeEventListener("click", otherClick, true);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("pagehide", cleanup);
       cleanup();
@@ -108,15 +128,32 @@ export default function XRPage() {
     void client.start();
   }
 
-  async function toggleVR() {
+  async function toggleVR(e: React.MouseEvent<HTMLButtonElement>) {
     if (session.current) {
       await session.current.end();
       return;
     }
-    if (!navigator.xr) return;
-    setMessage("");
+    if (pending) return;
+    const trace = entry.current ?? traceEntry();
+    entry.current = null;
+    trace("click", e.isTrusted);
+    setPending(true);
+    setDiagnosis("Czekam na odpowiedź WebXR…");
+    let granted = false;
+    const waiting = window.setTimeout(() => {
+      trace("waiting");
+      setDiagnosis("WebXR nadal czeka. Sprawdź komunikat w goglach.");
+    }, 8000);
     try {
+      trace("request");
+      if (!navigator.xr)
+        throw new DOMException("Brak WebXR", "NotSupportedError");
       const current = await navigator.xr.requestSession("immersive-vr");
+      granted = true;
+      clearTimeout(waiting);
+      trace("granted");
+      current.addEventListener("end", () => trace("ended"), { once: true });
+      setDiagnosis("");
       if (!video.current) {
         await current.end();
         return;
@@ -125,6 +162,7 @@ export default function XRPage() {
       session.current = current;
       setReport("");
       setVR(true);
+      trace("import");
       const { enter } = await import("./scene");
       if (!video.current) {
         await current.end();
@@ -139,14 +177,23 @@ export default function XRPage() {
           session.current = null;
           setVR(false);
         },
+        trace,
       );
-    } catch {
+    } catch (error) {
+      trace(granted ? "failed" : "rejected", false, error);
+      const detail =
+        error instanceof Error || error instanceof DOMException
+          ? error.name + " · " + error.message.slice(0, 180)
+          : "Nieznany błąd";
+      setDiagnosis(
+        (granted ? "Inicjalizacja sceny" : "Żądanie WebXR") + " · " + detail,
+      );
       await session.current?.end().catch(() => {});
       session.current = null;
       setVR(false);
-      setMessage(
-        "Nie udało się wejść do VR. Sprawdź uprawnienia i aktywność gogli.",
-      );
+    } finally {
+      clearTimeout(waiting);
+      setPending(false);
     }
   }
 
@@ -202,12 +249,28 @@ export default function XRPage() {
             background: available ? "#61f1cf" : "#253748",
             color: available ? "#061c21" : "#aabbcb",
           }}
-          disabled={!available}
+          disabled={!available || pending}
+          onPointerDown={(e) => {
+            if (!vr) {
+              entry.current = traceEntry();
+              entry.current("pointer", e.isTrusted);
+            }
+          }}
+          onPointerCancel={(e) => {
+            entry.current?.("cancel", e.isTrusted);
+            entry.current = null;
+          }}
+          data-xr-enter=""
           onClick={toggleVR}
         >
           {vr ? "Wyjdź z VR" : "Wejdź do VR"}
         </button>
       </div>
+      {diagnosis && (
+        <p role="alert" style={{ color: "#ffca76" }}>
+          {diagnosis}
+        </p>
+      )}
       {report && (
         <p style={{ color: "#61f1cf" }}>Ostatnia sesja VR · {report}</p>
       )}

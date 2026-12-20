@@ -34,7 +34,8 @@ createServer((req, res) => {
     (headers.origin && headers.origin !== "http://" + host)
   )
     return reject();
-  if (url === "/xr/telemetry") return void collect(req, res);
+  if (url === "/xr/telemetry" || url === "/xr/entry")
+    return void collect(req, res);
   if (method === "GET" && url === "/xr")
     return res
       .writeHead(200, { "Content-Type": "text/html; charset=utf-8" })

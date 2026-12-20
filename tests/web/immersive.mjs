@@ -1,5 +1,5 @@
 // Offline integration test. No network request reaches a robot or Venom.
-import { valid } from "../../scripts/telemetry.mjs";
+import { valid, validEntry } from "../../scripts/telemetry.mjs";
 import { chromium } from "playwright";
 import { build } from "esbuild";
 import assert from "node:assert/strict";
@@ -27,8 +27,13 @@ try {
     errors.push(e.message);
     console.error(e.message);
   });
+  const entries = [];
   const records = [];
   await page.route("**/*", (route) => {
+    if (route.request().url() === "http://localhost:3318/xr/entry") {
+      entries.push(route.request().postDataJSON());
+      return route.fulfill({ status: 204 });
+    }
     if (route.request().url() === "http://localhost:3318/xr/telemetry") {
       records.push(route.request().postDataJSON());
       return route.fulfill({ status: 204 });
@@ -75,6 +80,16 @@ try {
     return plays;
   });
   assert.equal(resumed, 1);
+  await page.locator("canvas").click();
+  await page.evaluate(() => {
+    const request = navigator.xr.requestSession.bind(navigator.xr);
+    navigator.xr.requestSession = async (...args) => {
+      navigator.xr.requestSession = request;
+      throw new DOMException("Test", "SecurityError");
+    };
+  });
+  await page.getByText("Wejdź do VR", { exact: true }).click();
+  await page.getByRole("alert").filter({ hasText: "SecurityError" }).waitFor();
   await page.getByText("Wejdź do VR", { exact: true }).click();
   await page.waitForFunction(
     () => window.labels.has("L  OK") && window.labels.has("R  OK"),
@@ -126,6 +141,31 @@ try {
     )
     .waitFor();
   assert.equal((await saved).status(), 204);
+  assert(entries.every(validEntry));
+  assert(entries.some((e) => e.stage === "outside"));
+  assert(
+    entries.some((e) => e.stage === "rejected" && e.error === "SecurityError"),
+  );
+  const granted = entries.find((e) => e.stage === "granted");
+  assert(granted);
+  const attempt = entries
+    .filter((e) => e.id === granted.id)
+    .sort((a, b) => a.seq - b.seq);
+  assert.deepEqual(
+    attempt.slice(0, 8).map((e) => e.stage),
+    [
+      "pointer",
+      "click",
+      "request",
+      "granted",
+      "import",
+      "renderer",
+      "binding",
+      "bound",
+    ],
+  );
+  assert(attempt.some((e) => e.stage === "frame"));
+  assert(attempt.some((e) => e.stage === "click" && e.trusted && e.activation));
   assert(records.every(valid));
   assert(records.some((r) => r.event === "start"));
   assert(records.some((r) => r.event === "sample" && r.left && r.right));

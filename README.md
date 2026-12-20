@@ -49,3 +49,12 @@ cd ../..
 ```
 
 Odczyt ostatniej sesji na komputerze bez dostępu do gogli wykonaj w katalogu modułu poleceniem `node scripts/last-session.mjs`.
+
+## Diagnostyka wejścia do VR
+
+Podgląd zapisuje próby wejścia niezależnie od sesji w plikach `~/.local/state/venom-xr/RRRR-MM-DD.entry.jsonl` (UTC). W przeglądarce ostatnie 60 zdarzeń znajduje się w `venom.xr.entry.v1` w localStorage. Dla tej samej próby porządkuj wpisy po `seq` w obrębie `id`. Pełny komunikat błędu jest wyświetlany na stronie, a zapis zawiera nazwę błędu.
+
+- `ready` oznacza obsługę immersive-vr. `outside` i `camera` oznaczają kliknięcie poza przyciskiem wejścia.
+- `pointer` oznacza naciśnięcie na przycisku, `cancel` anulowanie. Dla `click` sprawdź `trusted` i `activation`. Programowe click() nie zapewnia aktywacji użytkownika.
+- `request` poprzedza wywołanie WebXR. Po 8 sekundach bez odpowiedzi pojawia się `waiting`. Żądanie pozostaje aktywne. Odpowiedź to `rejected` lub `granted`.
+- Po przyznaniu sesji sprawdź `import`, `renderer`, `binding` i `bound`. `failed` oznacza błąd inicjalizacji. `frame` oznacza wyrenderowanie widocznej klatki z pozycją głowy. Obraz Loony i oba kontrolery potwierdza osobny raport sesji.
