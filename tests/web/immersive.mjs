@@ -287,7 +287,7 @@ try {
   assert(!valid({ ...resultXR, touch: { ...resultXR.touch, dual: -1 } }));
   await track.uncheck();
   await page.getByText("Włącz kamerę Loony", { exact: true }).click();
-  await page.getByText(/Brak obrazu. Poprzedni podgląd|Zamknij podgląd w drugiej/).waitFor();
+  await page.getByText("Brak obrazu. Sprawdź rezerwację pilota i połączenie WebRTC.", { exact: true }).waitFor();
   assert(mediaRequests.length > 0);
   assert(mediaRequests.every(([method, path]) => allowed(method, path)));
   await page.reload();
