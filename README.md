@@ -1,5 +1,7 @@
 # Venom XR 0.4.0
 
+Requires a Venom host with module ABI 1.12.0 (introduced by the Vision integration). Update the host before upgrading this module.
+
 [Wersja polska](README_PL.md)
 
 **[Start Venom XR from the Quest library](docs/quest.md)** over Wi-Fi. Open **Library → Unknown sources → Venom XR** and choose **Robot controls** for Rider-Pi or Loona in Quest Browser, or **Vision · Quest cameras** for native stereo analysis without a robot. Keep Venom running on the PC.

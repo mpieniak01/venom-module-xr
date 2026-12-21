@@ -307,4 +307,4 @@ Przy zamkniętej kamerze wybierz **Autotest offline**. Venom sam przeprowadzi os
 
 ## Wybór obiektu w VR
 
-Wskaż obiekt prawym Touch i naciśnij Y na lewym. Ponowne Y na obiekcie usuwa zaznaczenie. B zatrzymuje jazdę ręczną. [Podążanie za gestem użytkownika lub obiektem](docs/follow-preview.md) odkładamy do kolejnego etapu. Prototyp działa tylko w testach offline.
+Wybór obiektu wymaga sesji fizycznego Ridera lub Loony oraz włączenia Vision przed wejściem do VR. Wskaż obiekt prawym Touch i naciśnij Y na lewym. Ponowne Y na obiekcie usuwa zaznaczenie. B zatrzymuje jazdę ręczną. [Podążanie za gestem użytkownika lub obiektem](docs/follow-preview.md) odkładamy do kolejnego etapu. Prototyp działa tylko w testach offline.
