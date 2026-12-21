@@ -129,7 +129,7 @@ export async function faults(page, advance, events = [], stopPreview) {
         await page.locator("video").evaluate((v) => v.play());
       else await page.keyboard.up(key);
       await advance(5);
-      const recovery = await wait("puść gaz");
+      const recovery = await wait("puść spusty");
       assert(!recovery.includes("Ruch wirtualny"));
       if (stopPreview) assert(await stopPreview.isVisible());
       events.push({ key, reason, elapsed, recovery });

@@ -67,7 +67,8 @@ export function assessPC(report, rows) {
   if (!Array.isArray(report.faults) || report.faults.length !== 4 ||
       !Object.entries(reasons).every(([key, reason]) => report.faults.some((f) =>
         f?.key === key && f.reason === "STOP · " + reason &&
-        f.recovery === "STOP · puść gaz i wycentruj drążki")))
+        ["STOP · puść spusty i wycentruj drążki",
+          "STOP · puść gaz i wycentruj drążki"].includes(f.recovery))))
     missing.push("Brak czterech blokad po zakłóceniach");
   const stable = m.stableStream === true && m.stalls300 === 0 && m.freezes === 0;
   if (!stable) missing.push("Brak potwierdzenia ciągłego strumienia bez zaników");

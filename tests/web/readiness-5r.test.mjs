@@ -66,6 +66,15 @@ test("5R requires recorded 5P video and checks losses separately from virtual co
   ]) assert(assessPC(report, changed).missing.length);
 });
 
+test("5R accepts the current neutral prompt and rejects incomplete recovery", () => {
+  const { report, rows } = fixture();
+  for (const fault of report.faults)
+    fault.recovery = "STOP · puść spusty i wycentruj drążki";
+  assert.deepEqual(assessPC(report, rows).missing, []);
+  report.faults[0].recovery = "STOP · puść spusty";
+  assert(assessPC(report, rows).missing.includes("Brak czterech blokad po zakłóceniach"));
+});
+
 test("5R cannot replace a new physical session with a PC run or an older successful pair", () => {
   const gate = {
     automatic: [{ at: since, missing: [] }], paired: true,

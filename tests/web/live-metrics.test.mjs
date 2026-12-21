@@ -66,7 +66,7 @@ test("5P releases only the brake before checking the restart lock", async () => 
       if (pair) {
         snapshots.push([pair, [...pressed]]);
         // A missing lock must remain visible even if movement and brake passed.
-        return pair[0] !== "puść gaz";
+        return pair[0] !== "puść spusty";
       }
       return { frames: [], events: [], network: [], start: 0, end: 1250,
         total: 25, dropped: 0 };
@@ -77,7 +77,7 @@ test("5P releases only the brake before checking the restart lock", async () => 
   assert.deepEqual(snapshots, [
     [["Ruch wirtualny", "/movements · forward"], keys],
     [["STOP · hamulec", "/stop"], [...keys, "q"]],
-    [["puść gaz", "/stop"], keys],
+    [["puść spusty", "/stop"], keys],
   ]);
   assert.equal(pressed.size, 0);
   assert.deepEqual([m.cycles, m.movingCycles, m.brakedCycles, m.lockedCycles], [1, 1, 1, 0]);

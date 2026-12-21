@@ -2,13 +2,23 @@
 
 [Wersja polska](README_PL.md)
 
-**[Start Venom XR from the Quest library](docs/quest.md)** over Wi-Fi. Open **Library → Unknown sources → Venom XR** and select Rider-Pi or Loona. The launcher uses Quest Browser for immersive WebXR. Keep Venom running on the PC.
+**[Start Venom XR from the Quest library](docs/quest.md)** over Wi-Fi. Open **Library → Unknown sources → Venom XR** and choose **Robot controls** for Rider-Pi or Loona in Quest Browser, or **Vision · Quest cameras** for native stereo analysis without a robot. Keep Venom running on the PC.
 
 Venom XR brings Meta Quest 3, Touch controllers and a desktop WebXR emulator into [Venom](https://github.com/mpieniak01/Venom). Use the same [XR panel](http://localhost:3300/xr) for a virtual training course, camera diagnostics and physical control of Rider-Pi and Loona.
 
 **Robot fizyczny** (physical robot) is selected by default. Choose a robot to open its control panel with live video, then release all controls and wait for **Gotowy** (ready). The separate USB keyboard relay still uses Space. Opening the panel or preview sends no drive commands. Choose **Symulacja** for training and DemoPi.
 
-**Driving with Touch or the PC keyboard.** Once ready, apply throttle and choose a direction in either order. The robot drives when both inputs are active. Forward or reverse takes priority over a pivot. If you hold the right stick sideways with throttle applied, releasing the left stick starts the pivot. You can change direction while holding the throttle, or release it to stop and apply it again with the stick still deflected. After braking, pressing **B** or losing control, release all buttons and triggers and center both sticks. Wait for **Gotowy** before driving again. If control ended, start a new session.
+**Driving with Touch or the PC keyboard.** Once **Gotowy** appears, the stick alone starts motion. At full deflection it requests 60% of the XR range. The right trigger (**U**) raises this to 100%. The trigger alone cannot start motion. **Releasing just the trigger returns to base speed. Center both sticks to stop.** A held sideways right stick starts a pivot when forward or reverse ends.
+
+The left trigger (**Q**) overrides drive and boost. After braking or losing control, release all buttons and triggers and center both sticks until **Gotowy** returns. **B** requests STOP. Start a new session if control ended.
+
+| Full stick input | No boost | Half trigger | Full boost |
+| --- | ---: | ---: | ---: |
+| XR request | 60% | 80% | 100% |
+| Loona pilot speed command | 24 | 32 | 40 |
+| Rider-Pi physical input per axis | 15% | 20% | 25% |
+
+These are target commands after the XR speed ramp. Centering the sticks cancels the request immediately. Reversing direction goes through zero. The Pi applies its own directional minimum, speed and ramp, so two requests can produce the same output. DemoPi receives the full XR request. The separate USB relay has its own limits.
 
 On PC, choose **robota bezpośrednio** before opening a physical session if you can see the robot throughout the drive. After the first live frame, a frozen image is hidden and the panel shows **Brak obrazu**. Current input and the control link remain mandatory. The default camera view and Quest require fresh video. The selection resets when you exit.
 
@@ -38,24 +48,24 @@ On Quest, select **Enter VR** with the front trigger. In a regular browser windo
 
 | Action | Quest Touch | PC |
 | --- | --- | --- |
-| Throttle | Right trigger | U |
+| Boost while driving or pivoting | Right trigger | U |
 | Brake | Left trigger | Q |
-| Forward or reverse | Throttle and left stick up or down | U + W or S |
+| Forward or reverse | Left stick up or down | W or S |
 | Steer through an arc | Move the left stick diagonally | Add A or D |
-| Pivot in place | Center the left stick, apply throttle and move the right stick sideways | U + ← or → |
-| Tilt the camera while stationary or moving | Right stick up or down | ↑ or ↓ |
-| Center the camera | Click the right stick | M |
+| Pivot in place | Center the left stick and move the right stick sideways | ← or → |
+| Tilt the camera on Loona | Right stick up or down | ↑ or ↓ |
+| Center the camera on Loona | Click the right stick | M |
 | Stop and exit | B, then X | B, then X or Esc |
 | Reset simulation | A | R |
 | Diagnostic inputs | Left stick click, grips, Y | C, E/O, Y |
 
-System buttons remain available to the headset. The HUD shows requested speed (0–40), steering direction and the head servo target (300–550, centered at 400). These values are commands, not measured speed or angle. Steering supports arcs up to 45° either way.
+System buttons remain available to the headset. On Loona the HUD shows requested speed (0–40), steering direction and the head servo target (300–550, centered at 400). Steering supports offsets up to 45° either way. Start a tilt with a vertical movement. The right stick stays in camera mode until you center it, then you can move it sideways to pivot.
 
 ## Rider-Pi on a physical Quest
 
-Select the physical device in Rider. In the Quest browser open **/xr?rider=live** (native WebXR only, no test modes) and choose **Rider-Pi · wejdź do VR**. Preview starts with the drive disarmed. Have an observer ready to stop the robot on a clear, level floor, away from edges, with cables secured. With live video and both controllers tracked, release all controls and wait for **Gotowy**. Press the right trigger and move the stick in either order. Keep both inputs active while the Pi confirms the first command.
+Select the physical device in Rider. In the Quest browser open **/xr?rider=live** (native WebXR only, no test modes) and choose **Rider-Pi · wejdź do VR**. Preview starts with the drive disarmed. Have an observer ready to stop the robot on a clear, level floor, away from edges, with cables secured. With live video and both controllers tracked, release all controls and wait for **Gotowy**. Move a stick to request control. Center both sticks to cancel while waiting for the Pi.
 
-The right trigger controls throttle. Use the left stick for forward, reverse and arcs, or center it and use the right stick for turns in place. The left trigger brakes. You can keep the throttle pressed between maneuvers. After braking, release both triggers and center both sticks. **B** stops and disarms, **X** exits. After **B**, start a new session to drive again. Input is capped at 25%. Check the [panel ID and Pi acknowledgements](docs/rider-contract.md) alongside the observer’s report. The first driving gesture of each session requests control of the Pi.
+Use the left stick for forward, reverse and arcs, or center it and move the right stick sideways for turns in place. The right trigger boosts speed. The left trigger brakes. After braking, release both triggers and center both sticks. **B** stops and disarms, **X** exits. After **B**, start a new session to drive again. Check the [panel ID and Pi acknowledgements](docs/rider-contract.md) alongside the observer’s report.
 
 To check whether the connected headset is awake, set `ADB` and `ANDROID_SERIAL` on the Venom host and run `python scripts/quest_usb_watch.py --seconds 1800` from the XR repository. The [PC monitor](http://localhost:3300/xr?monitor=1) shows USB power and headset wear separately from browser focus and WebXR. The reader sends no input. Its last sample expires after eight seconds. If the monitor reports Quest Link, return to Meta Quest Browser on the headset and enter VR there. A visible tab alone does not establish a session.
 
@@ -67,12 +77,12 @@ Start preview in the desktop window. When prompted, hold Space for one second an
 
 ## Rider-Pi in the Quest emulator
 
-For a real camera on a desktop, select the physical Rider-Pi in the Rider panel. In **/xr** choose **Rider-Pi · panel sterowania**. Preview leaves the drive disarmed. Use a clear, level floor with a safe cable path and a way to stop the robot. Release the keys and wait for **Gotowy**. Combine **U** with **W/S** in either order to drive. Add **A/D** to steer or use **U** with **←/→** to turn in place. **Q** brakes, **B** stops and disarms, **Esc** exits. Keep **U** held to change direction. After braking, release all keys. After **B**, release all keys and start a new session. The 25% limit applies to input axes. Pi owns the calibrated speeds and stopping ramp. Acknowledgements confirm commands, while an observer verifies physical movement.
+Select the physical Rider-Pi in the Rider panel. In **/xr** choose **Rider-Pi · panel sterowania**. Preview leaves the drive disarmed. Use a clear, level floor with a safe cable path and a way to stop the robot. Release the keys and wait for **Gotowy**. Drive with **W/S**, add **A/D** to steer or use **←/→** to turn in place. **U** boosts speed. Release the direction keys to stop. **Q** brakes, **B** stops and disarms, **Esc** exits. After braking, release all keys. After **B**, release all keys and start a new session. Acknowledgements confirm commands, while an observer verifies physical movement.
 
 
 The **Rider-Pi** profile in offline training uses local command examples. For an end-to-end simulation, use an isolated Venom instance with the updated Rider module and its built-in demo selected. Close other previews, leave the simulator disarmed, open **/xr** and select **Symulacja → Rider-Pi · DemoPi**. This mode uses the Rider API, a synthetic camera and simulated manual control. It never selects a device or opens a physical transport. Keep the sticks centered and release the triggers until ready.
 
-Use the same throttle, brake, arcs and pivot controls as above. Vertical right-stick input has no camera function on Rider. The HUD shows requested axes as percentages. **B** stops and disarms the simulator. Exit and start a new session to drive again.
+Use the same boost, brake, arcs and pivot controls as above. Vertical right-stick input has no camera function on Rider. The HUD shows requested axes as percentages. **B** stops and disarms the simulator. Exit and start a new session to drive again.
 
 From the XR checkout in a Venom workspace with the Rider module, Python virtual environment and Chromium installed, run `node tests/web/rider-quest.mjs`. It starts a temporary loopback DemoPi fixture and closes it after testing. See the [Rider contract and hardware checklist](docs/rider-contract.md).
 
@@ -80,8 +90,8 @@ From the XR checkout in a Venom workspace with the Rider module, Python virtual 
 
 1. Reserve Loona in Venom and close competing camera previews. Open the camera and wait for a live image. The video appears on a flat screen in VR.
 2. With the robot in a clear area, choose **Control Loona on PC** or **Control Loona in VR**. Release both triggers and center both sticks. Wait for the ready indication.
-3. Use the right trigger for throttle and the left for braking. You can hold the throttle when switching between forward, reverse and pivot. XR sends the intermediate STOP and waits for the pilot to accept a neutral command. If the transition times out, or after braking, pressing **B** or losing tracking, release all controls and center both sticks.
-4. Release the throttle, stop and verify that the robot is stationary. Exit with X and close the preview. If video fails to return after sleep, reopen the preview. Check the reservation after a backend restart.
+3. Drive with the sticks. Use the right trigger to boost speed and the left to brake. You can hold the boost when switching between forward, reverse and pivot. XR sends the intermediate STOP and waits for the pilot to accept a neutral command. If the transition times out, or after braking, pressing **B** or losing tracking, release all controls and center both sticks.
+4. Center both sticks, release the triggers, press B and verify that the robot is stationary. Exit with X and close the preview. If video fails to return after sleep, reopen the preview. Check the reservation after a backend restart.
 
 The pilot limits commands to 350 ms. Camera view also requires video frame progress within 300 ms. Direct observation on PC still requires the same active pilot and camera session. Battery charge must be at least 20% with a reading no older than 30 seconds. STOP delivery depends on the driver and connection. See the [control guide and hardware observations](docs/phase-7.md) and [camera recovery notes](docs/camera-reopen.md).
 
@@ -127,3 +137,7 @@ The [Polish guide](README_PL.md) includes the detailed phase history, local WebR
 - **Headset testing** · [Touch and camera](docs/phase-5d.md) · [Self-test](docs/phase-5d1.md) · [Resume latency](docs/phase-5d2.md) · [Telemetry](docs/phase-5d3-5e.md) · [Resilience](docs/phase-5d5-5f.md) · [Readiness](docs/phase-5d6-5g.md)
 - **Integration** · [5H](docs/phase-5h.md) · [5I–5J](docs/phase-5i-5j.md) · [5K–5L](docs/phase-5k-5l.md) · [5M–5O](docs/phase-5m-5o.md) · [5P–5R](docs/phase-5p-5r.md)
 - **Physical control** · [First movement](docs/phase-6a.md) · [Pilot integration](docs/phase-6b-6e.md) · [Continuous driving and tilt](docs/phase-7.md)
+
+## VR object selection
+
+Point with the right Touch and press Y on the left to select or clear an object. B stops manual driving. [Gesture and object following](docs/follow-preview.md) is deferred. The prototype runs only in offline tests.

@@ -26,7 +26,7 @@ const brake = { gas: 1, brake: 1, neutral: false, status: "STOP · hamulec" };
 const blocked = {
   gas: 1,
   neutral: false,
-  status: "STOP · puść gaz i wycentruj drążki",
+  status: "STOP · puść spusty i wycentruj drążki",
 };
 function setup(trial = new Trial()) {
   let time = 0;

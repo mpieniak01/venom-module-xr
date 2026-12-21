@@ -1,0 +1,24 @@
+<resources>
+    <string name="robots">Sterowanie robotami</string>
+    <string name="vision">Vision · kamery Questa</string>
+    <string name="hint">Vision przesyła pary zdjęć do Twojego Venoma przez Wi-Fi.</string>
+    <string name="retry">Spróbuj ponownie</string>
+    <string name="open">Otwórz ponownie Venom XR.</string>
+    <string name="connecting">Łączę z komputerem przez Wi-Fi…</string>
+    <string name="browser">Brak przeglądarki Meta Quest.</string>
+    <string name="cert">Nie można potwierdzić certyfikatu Venoma.</string>
+    <string name="network">Sprawdź Wi-Fi i uruchom Venoma na komputerze.</string>
+    <string name="permission">Zezwól na dostęp do kamer w ustawieniach Venom XR.</string>
+    <string name="unavailable">Brak dostępu do skalibrowanej pary kamer Questa.</string>
+    <string name="sync">Brak zsynchronizowanych klatek.</string>
+    <string name="starting">Uruchamiam obie kamery…</string>
+    <string name="stopped">Kamery wyłączone</string>
+    <string name="stop">Zatrzymaj kamery</string>
+    <string name="restart">Włącz kamery</string>
+    <string name="back">Wróć</string>
+    <string name="http">Vision · błąd HTTP %1$d</string>
+    <string name="stale">Oczekiwanie na wynik…</string>
+    <string name="center">Środek %1$.2f m</string>
+    <string name="missing">Brak pomiaru odległości</string>
+    <string name="stats">Para %1$d · %2$d ms · %3$s</string>
+</resources>

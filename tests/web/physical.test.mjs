@@ -49,8 +49,8 @@ test("physical pilot: neutral, variable throttle, brake, head and link loss", as
   assert.equal(calls.length, 0);
   await step(); await step();
   await step(.5,1); await step(1,1);
-  assert.deepEqual(calls.slice(-2).map(c => [c.speed,c.direction]), [[20,"forward"],[40,"forward"]]);
-  assert.equal(pilot.accepted,40);
+  assert.deepEqual(calls.slice(-2).map(c => [c.speed,c.direction]), [[18,"forward"],[36,"forward"]]);
+  assert.equal(pilot.accepted,36);
   assert.equal(pilot.totalAccepted, 2);
   await step(1,1,0,0,0,-1);
   assert.equal(calls.at(-1).steer,-100);
@@ -82,7 +82,8 @@ test("physical pilot: neutral, variable throttle, brake, head and link loss", as
   const start = calls.length;
   for (let i=0; i<35; i++) await step(.5,1,0,0,i < 3 ? 1 : 0);
   assert.equal(calls.length-start,35);
-  assert.ok(calls.slice(start).every(c=>c.direction==="forward" && c.speed===20));
+  assert.equal(calls[start].speed,18);
+  assert.ok(calls.slice(start+1).every(c=>c.direction==="forward" && c.speed===32));
   const tilted = calls.at(-1).head;
   assert.ok(tilted > target);
   // A reversal must first complete STOP, then obtain a fresh neutral grant.
@@ -136,7 +137,7 @@ test("physical pilot: neutral, variable throttle, brake, head and link loss", as
   for (const [code, reason] of [
     ["TELEOP_EXPIRED", /wygasły/], ["TELEOP_NOT_READY", /baterię/],
     ["TELEOP_BUSY", /zajęty/], ["TELEOP_INCOMPATIBLE_SDK", /SDK/],
-    ["TELEOP_NEUTRAL", /zatrzymanie/], ["TELEOP_RELEASE", /puść gaz/],
+    ["TELEOP_NEUTRAL", /zatrzymanie/], ["TELEOP_RELEASE", /puść spusty/],
   ]) {
     conflict = code;
     const rejected = physicalPilot("test");
@@ -230,6 +231,8 @@ test("Loona starts from a confirmed neutral in either input order, using only li
   assert.equal(calls.at(-1).direction, "right");
   assert.equal(pilot.movementSent, true);
   await step({ turn: 1 });
+  assert.equal(pilot.movementSent, true);
+  await step();
   assert.equal(pilot.movementSent, false);
   assert.equal(calls.at(-1).intent, "stop");
   await step({ turn: 1 });
@@ -242,7 +245,7 @@ test("Loona starts from a confirmed neutral in either input order, using only li
   assert.equal(pilot.error, "");
 });
 
-test("Loona drive, pivot, reverse and quick re-throttle require STOP then a fresh neutral", async t => {
+test("Loona drive, pivot, reverse and quick stick release require STOP then a fresh neutral", async t => {
   const { calls, pilot, step, waitFor } = operator(t);
   await step();
   await step(drive);
@@ -266,9 +269,9 @@ test("Loona drive, pivot, reverse and quick re-throttle require STOP then a fres
   await step(drive);
   await step(reverse);
   assert.equal(calls.at(-1).direction, "backward");
-  assert.equal(calls.at(-1).speed, 10);
+  assert.equal(calls.at(-1).speed, 5);
   const last = calls.length;
-  await step({ drive: -1 });
+  await step();
   await step(reverse);
   await step(reverse);
   await step(reverse);
@@ -312,3 +315,17 @@ for (const [name, fault] of [
     assert.deepEqual(calls.filter(c => c.intent === "move").map(c => c.direction), ["forward"]);
   });
 }
+
+test("Loona holds direction across boost changes and stops on stick release", async t => {
+  const { calls, pilot, step } = operator(t);
+  await step();
+  for (const [gas, speed] of [[0, 24], [0.5, 32], [1, 40], [0, 24]]) {
+    for (let i = 0; i < 10; ++i) await step({ gas, drive: 1 });
+    assert.equal(calls.at(-1).speed, speed);
+    assert.equal(pilot.accepted, speed);
+  }
+  assert(calls.slice(1).every(c => c.intent === "move" && c.direction === "forward"));
+  await step({ gas: 1 });
+  assert.equal(calls.at(-1).intent, "stop");
+  assert.equal(pilot.accepted, 0);
+});

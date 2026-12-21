@@ -185,7 +185,7 @@ export class RiderView {
         this.fail("utrata obrazu", "stale_frame");
       this.notify();
       if (!this.closed && this.direct && !this.permitted) {
-        // Direction and throttle can arrive in either order after initial neutral.
+        // A direction alone starts motion after initial neutral.
         // Never queue a direction while waiting for Pi. Only a later XR frame
         // with live operator input can issue the first hold.
         if (!this.observationReady || document.hidden) {
@@ -195,15 +195,15 @@ export class RiderView {
         if (!this.arming && sim.ready && sim.requested) void this.arm(true);
         if (this.arming) return "Łączenie z napędem";
         if (this.neutral && sim.guard.status.startsWith("Gotowy")) return this.direct === "pc"
-          ? "Gotowy · U i kierunek W/S lub ←/→"
-          : "Gotowy · prawy spust i kierunek drążkiem";
-        return sim.ready && sim.guard.status === "Gaz aktywny"
-          ? "Gaz aktywny · wybierz kierunek" : sim.guard.status;
+          ? "Gotowy · W/S jazda lub ←/→ obrót"
+          : "Gotowy · wychyl drążek";
+        return sim.ready && sim.guard.status === "Przyspieszenie aktywne"
+          ? (this.direct === "pc" ? "Wybierz kierunek W/S lub ←/→" : "Wychyl drążek, aby ruszyć") : sim.guard.status;
       }
       if (!this.closed && !this.permitted) {
         sim.pause("podgląd");
         return this.arming ? "Łączenie z napędem" : !this.connected ? "Czekam na obraz" :
-          this.neutral ? "Podgląd · napęd wyłączony" : "Puść gaz i wycentruj drążki";
+          this.neutral ? "Podgląd · napęd wyłączony" : "Puść spusty i wycentruj drążki";
       }
     }
     if (this.live && this.active && (!hands.left || !hands.right)) this.fail("brak kontrolera", "controller_lost");

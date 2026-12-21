@@ -54,6 +54,9 @@ public final class RelayTest {
         check(Relay.allowed("GET","/api/v1/rider/status?section=motion"));
         check(Relay.allowed("GET","/api/v1/rider/camera/raw"));
         check(Relay.allowed("POST","/api/v1/rider/control"));
+        check(Relay.allowed("POST","/api/vision/v1/live"));
+        check(!Relay.allowed("GET","/api/vision/v1/live"));
+        check(!Relay.allowed("POST","/api/vision/v1/analyze"));
         check(Relay.allowed("POST","/api/loona/v1/media/abc-123/signal"));
         check(Relay.allowed("POST","/api/loona/v1/media/abc-123/frame"));
         check(Relay.allowed("POST","/api/loona/v1/stop"));

@@ -102,6 +102,19 @@ async function run(robot) {
       assert(tilt.request.body.position > 400);
     } else assert.equal(tilt.kind, "idle");
 
+    // IWER → input map → supervisor → in-memory receiver and robot profile.
+    // Once moving, varying boost must not revoke the current command.
+    verify(await repeat({ y: -1 }, 6), "forward");
+    assert.equal(sim.speed, 0.6);
+    for (const [gas, target] of [[0.5, 0.8], [1, 1], [0, 0.6]]) {
+      verify(await step({ y: -1, gas }), "forward");
+      assert.equal(sim.speed, target);
+      assert(monitor.permitted && receiver.moving());
+    }
+    verify(await step({ gas: 1 }));
+    assert.equal(sim.speed, 0);
+    assert(!receiver.moving());
+
     for (const [direction, axis, fault] of [
       ["forward", { y: -1 }, { brake: 1 }],
       ["backward", { y: 1 }, { lost: "left" }],
@@ -109,7 +122,8 @@ async function run(robot) {
       ["right", { x: 1 }, { connected: false }],
       ["forward", { y: -1, x: 1 }, { freeze: true }],
     ]) {
-      const command = { gas: 1, ...axis };
+      // Stick alone must pass the same supervision and fault checks as boost.
+      const command = fault.freeze ? { gas: 1, ...axis } : axis;
       assert.equal((await repeat({}, 6)).kind, "idle");
       assert.notEqual((await step(command)).kind, "move", "MOVE before grant");
       verify(await repeat(command, 4), direction);

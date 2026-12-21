@@ -1,5 +1,7 @@
 # Loona w XR — przegląd interfejsów i próba offline
 
+**Sterowanie w aktualnej sesji fizycznej.** [Mapa XR](../README_PL.md) obejmuje jazdę po łuku i sterowanie głową także w ruchu. Przy pełnym wychyleniu drążka pilot otrzymuje docelowo `speed=24` bez gazu i `speed=40` z pełnym gazem. Pozioma oś lewego drążka zmienia kierunek jazdy maksymalnie o ±45°. Zakres głowy to 300–550 z pozycją środkową 400. Poniższe przykłady impulsowe dotyczą starszego interfejsu używanego na torze offline.
+
 ## 3K. Co udostępnia istniejący panel
 
 Punktem odniesienia jest `venom-module-loona` w wersji `14c6d9fd7b5b928ce895c8bd051a82a9793301d0`. Pliki `web-next/lib/loona-api.ts` i `web-next/lib/use-loona.ts` definiują klienta i warunki jego użycia. Moduł montuje współdzielony router `loona_robot.http` pod `/api/loona/v1`. Standardowy panel korzysta z rezerwacji pilota, trybu aktywnego 1000 i stanu bez zajętej operacji ani programu. Przy złożeniu robota (postura 40000) panel blokuje jazdę i zmianę pozycji.

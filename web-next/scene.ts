@@ -23,6 +23,7 @@ import {
   stick,
   type Hands,
 } from "./controls";
+import { hudVision } from "./hud-vision";
 import { drawHUD, width, height, screen } from "./hud";
 
 // Only the offline USB exercise substitutes input. Keep the native XR pose and renderer.
@@ -60,6 +61,7 @@ export async function enter(
     directSight?: boolean;
     usbKeys?: boolean;
     riderDemo?: boolean;
+    vision?: boolean;
     riderDirect?: boolean;
     riderLive?: (panel: RiderPanel) => void;
     guided?: boolean;
@@ -171,8 +173,12 @@ export async function enter(
     panel.add(mesh);
     return mesh;
   }
+  const vision = exercise?.vision && (device || livePanel)
+    ? hudVision(rider ? "rider" : "loona", rider?.canvas ?? video, document.documentElement.lang)
+    : undefined;
   const overlay = plane(hud, width, height, true);
   const picture = plane(feed, screen.w, screen.h, false);
+  const pointer = vision && new THREE.Raycaster();
   picture.position.x = (screen.x + (screen.w - width) / 2) * scale;
   const angles = new THREE.Euler(0, 0, 0, "YXZ");
   let previous = 0,
@@ -280,9 +286,13 @@ export async function enter(
   function keyStop(event: KeyboardEvent) {
     if (event.repeat || !event.isTrusted) return;
     if (event.type === "keyup") {
-      if (event.code !== "KeyU") return;
+      const driving = device
+        ? device.direction === "forward" || device.direction === "backward"
+        : !!sim.speed;
+      const activeKeys = driving ? ["KeyW", "KeyS"] : ["ArrowLeft", "ArrowRight"];
+      if (!activeKeys.includes(event.code)) return;
       // Do not wait for another XR frame to brake on keyboard release.
-      // Unlike a tracking fault, a normal throttle release keeps direction usable.
+      // U changes only the speed scale and must never end the gesture.
       rider?.release();
       if (device?.movementSent && monitor && sim.ready && !sim.transition) {
         if (monitor.changeDirection() === "waiting") {
@@ -324,6 +334,7 @@ export async function enter(
     }
     guides.left.dispose();
     guides.right.dispose();
+    vision?.stop();
     hud.dispose();
     feed.dispose();
     profiler?.close();
@@ -351,6 +362,7 @@ export async function enter(
   function visibility(state: XRVisibilityState) {
     if (closed) return;
     const visible = state === "visible";
+    if (!visible) vision?.stop();
     if (!visible && keys) return usbStop();
     if (!visible && !suspended) {
       suspended = true;
@@ -401,6 +413,7 @@ export async function enter(
       const space = renderer.xr.getReferenceSpace();
       const pose = space && frame.getViewerPose(space);
       const grips: Partial<Record<XRHandedness, DOMPointReadOnly>> = {};
+      let aim: XRRigidTransform | undefined;
       if (wakeAt && performance.now() >= wakeAt && session.visibilityState === "visible") {
         wakeAt = 0;
         visibility("visible");
@@ -413,6 +426,8 @@ export async function enter(
                 space!,
               );
               if (grip) grips[source.handedness] = grip.transform.position;
+              if (pointer && source.handedness === "right" && source.targetRaySpace)
+                aim = frame.getPose(source.targetRaySpace, space!)?.transform;
               return !!grip;
             });
       const nowUSB = performance.now();
@@ -531,17 +546,16 @@ export async function enter(
           else if (status === "STOP · przycisk") status = input.right?.buttons[5]?.pressed ? "STOP · B" : "STOP · A";
         }
         if (direct === "pc" || (device && inputMode === "keyboard")) {
-          status = status.replace("prawy spust to gaz", "U i kierunek W/S lub ←/→")
-            .replace("dodaj gaz", "dodaj gaz klawiszem U")
-            .replace("puść gaz i wycentruj drążki", "puść klawisze jazdy")
-            .replace("Wycentruj drążki", "Puść klawisze kierunku");
+          status = status.replace("wychyl drążek", "W/S lub ←/→ · U przyspiesza")
+            .replace("puść spusty i wycentruj drążki", "puść klawisze jazdy")
+            .replace("Wychyl lewy drążek w przód lub w tył", "W/S · dodaj A/D, aby skręcić");
         }
         if (keys) {
           if (!rider?.frames && !rider?.error) status = "Czekam na obraz Rider-Pi";
           status = status.replace("Pokaż oba kontrolery Touch", "Czekam na klawiaturę")
             .replace("oba boczne chwyty", "SPACJĘ").replace("oba chwyty", "SPACJĘ")
             .replace("Puść chwyty i spusty · wycentruj drążki", "Puść SPACJĘ")
-            .replace("prawy spust to gaz", "użyj jednej strzałki");
+            .replace("wychyl drążek", "użyj jednej strzałki");
         }
         if (inputMode === "touch" && (device || livePanel) &&
             (status === "STOP · brak kontrolera" || status === "Pokaż oba kontrolery Touch")) {
@@ -583,6 +597,20 @@ export async function enter(
         mesh.position.y =
           sim.height -
           (mesh === picture ? (screen.y + (screen.h - height) / 2) * scale : 0);
+      }
+      if (vision && pointer) {
+        let cursor;
+        if (aim && picture.visible) {
+          picture.updateWorldMatrix(true, false);
+          pointer.ray.origin.copy(aim.position);
+          pointer.ray.direction.set(0, 0, -1).applyQuaternion(aim.orientation);
+          const uv = pointer.intersectObject(picture, false)[0]?.uv;
+          if (uv) cursor = { x: uv.x, y: 1 - uv.y };
+        }
+        const { left, right } = nativeInput;
+        vision.point(cursor, !!left?.buttons[5]?.pressed, !left || !right || !aim ||
+          !picture.visible || right.buttons[4].pressed || right.buttons[5].pressed ||
+          left.buttons[0].pressed || left.buttons[0].value > 0.1);
       }
       const counts = local ?? check;
       const before = counts.jointSamples;
@@ -652,6 +680,7 @@ export async function enter(
           previousDetail = key;
           exercise?.detail(sample);
         }
+        const visionVisible = picture.visible && !suspended && session.visibilityState === "visible";
         drawHUD(
           ctx,
           sim,
@@ -669,7 +698,11 @@ export async function enter(
           !!rider,
           !!livePanel,
           inputMode,
+          vision?.header(visionVisible),
         );
+        if (visionVisible)
+          vision?.draw(ctx, screen);
+        else vision?.stop();
         hud.needsUpdate = true;
         lastHUD = time;
       }

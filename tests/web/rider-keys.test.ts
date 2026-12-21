@@ -42,8 +42,9 @@ test("USB simulated sticks use the normal guard, one bounded pulse per press", (
     frame(60, "F13");
     for (let i = 80; i < 430; i += 50) {
       frame(i, code);
-      assert.equal(sim.speed, vx);
-      assert.equal(sim.spin, yaw);
+      const peak = Math.min(0.45, (i - 30) / 500);
+      assert.equal(+sim.speed.toFixed(4), Math.sign(vx) * peak);
+      assert.equal(+sim.spin.toFixed(4), Math.sign(yaw) * peak);
     }
     for (let i = 430; i < 880; i += 50) {
       frame(i, code);

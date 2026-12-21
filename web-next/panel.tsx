@@ -48,6 +48,7 @@ export default function XRPanel({
   readAction,
   superviseAction = exchange,
 }: PanelProps) {
+  const [vision, setVision] = useState(false);
   const [launcher, setLauncher] = useState(false);
   const [disconnected, setDisconnected] = useState(false);
   const [labels, setLabels] = useState(() => launcherLabels("pl"));
@@ -138,8 +139,8 @@ export default function XRPanel({
     setLauncher(fromLibrary);
     const headset = fromLibrary || isQuestBrowser(navigator.userAgent);
     const connectivity = () => setDisconnected(!navigator.onLine);
+    setLabels(launcherLabels(document.documentElement.lang));
     if (fromLibrary) {
-      setLabels(launcherLabels(document.documentElement.lang));
       connectivity();
       window.addEventListener("online", connectivity);
       window.addEventListener("offline", connectivity);
@@ -366,6 +367,35 @@ export default function XRPanel({
     void client.start();
   }
 
+  async function previewQuestCamera() {
+    if (!quest || pending || requesting.current || session.current || media.current || document.hidden) return;
+    if (!navigator.xr || typeof XRWebGLBinding === "undefined" ||
+        !("getCameraImage" in XRWebGLBinding.prototype)) {
+      setDiagnosis(labels.noCamera);
+      return;
+    }
+    setDiagnosis("");
+    requesting.current = true;
+    setPending(true);
+    try {
+      // Separate explicit request. Robot sessions never ask for camera-access.
+      const current = await navigator.xr.requestSession("immersive-ar", {
+        requiredFeatures: ["camera-access"],
+      });
+      session.current = current;
+      if (!canvas.current) return;
+      const { viewQuestCamera } = await import("./quest-vision");
+      await viewQuestCamera(current, labels.closeCamera);
+    } catch {
+      setDiagnosis(labels.noCamera);
+    } finally {
+      await session.current?.end().catch(() => {});
+      session.current = null;
+      requesting.current = false;
+      setPending(false);
+    }
+  }
+
   async function exitVR() {
     try {
       await session.current?.end();
@@ -422,6 +452,7 @@ export default function XRPanel({
             detail: setSample,
             faults: new Set<string>(),
             riderDemo: demo,
+            vision: vision && physicalRequested && !automatic,
             directSight: directSight && emulate && !available && physicalRequested &&
               e.isTrusted && !automatic && !simulation && !bench && !nativeTest,
             riderDirect: real && e.isTrusted && !automatic,
@@ -632,6 +663,7 @@ export default function XRPanel({
     : !checked ? "checking" : blocked ? "unsupported" : available ? "window" : "pc";
   const input = bench ? "synthetic" : usbPanel ? "usb"
     : emulator.current || !(needsVR || available) ? "keyboard" : "touch";
+  const driveMap = input === "keyboard" ? labels.keys : labels.map;
   const controls = !checked ? "Sprawdzam sterowanie…" : needsVR || available
     ? "VR · kontrolery Touch" : "PC · klawiatura";
   const connection = (
@@ -695,6 +727,20 @@ export default function XRPanel({
       {available || needsVR ? labels.rider : "Rider-Pi · panel sterowania"}
     </button>
   );
+  const visionSwitch = !vr && checked && !simulation && !usbPanel && (
+    <label style={{ display: "block", margin: "15px auto", color: "#c5daec" }}>
+      {labels.vision}{" "}
+      <select style={{ ...button, fontSize: 16, padding: "7px 12px" }}
+        data-xr-vision="" value={vision ? "on" : "off"} disabled={pending}
+        onChange={event => setVision(event.target.value === "on")}>
+        <option value="off">{labels.off}</option>
+        <option value="on">{labels.on}</option>
+      </select>
+      {vision && <small style={{ display: "block", maxWidth: 640, margin: "8px auto", lineHeight: 1.4 }}>
+        {labels.followHelp}
+      </small>}
+    </label>
+  );
   if (riderOnly) return (
     <section data-rider-quest="" style={{
       margin: "24px auto", maxWidth: 760, padding: "30px 24px", textAlign: "center",
@@ -705,6 +751,7 @@ export default function XRPanel({
       {connection}
       <video hidden ref={video} muted playsInline />
       <canvas hidden ref={canvas} width={width} height={height} />
+      {visionSwitch}
       {vr ? (
         <button style={button} onClick={() => void exitVR()}>Wyjdź z VR</button>
       ) : riderButton}
@@ -718,8 +765,8 @@ export default function XRPanel({
         <p>W oknie na PC przytrzymaj spację przez sekundę i puść. Po „Gotowy” użyj jednej strzałki.
           B lub Esc zatrzymuje jazdę i zamyka sesję.</p>
       ) : (
-        <p>Puść spusty i wycentruj drążki. Po „Gotowy” użyj gazu i drążka w dowolnej kolejności. Kierunek możesz zmieniać bez puszczania gazu.
-          <br />Prawy spust · gaz　 Lewy · hamulec　 B · STOP　 X · wyjście</p>
+        <p>Puść spusty i wycentruj drążki. Po „Gotowy” samo wychylenie drążka uruchomi napęd.
+          <br />{labels.map}</p>
       )}
       {!vr && lastSession}
     </section>
@@ -811,7 +858,8 @@ export default function XRPanel({
           <p style={{ margin: "12px 0 0", color: "#c5daec" }}>
             {simulation ? (camera ? "Kamera Loony na żywo. Sterowanie działa w symulacji." : "Wybierz ćwiczenie. Napęd robota pozostanie wyłączony.")
               : camera ? "Loona · podgląd kamery. Po połączeniu wybierz sterowanie poniżej."
-              : "Wybierz robota. Po „Gotowy” użyj gazu i kierunku w dowolnej kolejności, aby ruszyć."}
+              : available || needsVR ? "Wybierz robota. Po „Gotowy” wychyl drążek, aby ruszyć. Puść drążki, aby się zatrzymać."
+              : "Wybierz robota. Po „Gotowy” użyj W/S lub ←/→, aby ruszyć. Puść klawisze kierunku, aby się zatrzymać."}
           </p>
         </div>
       )}
@@ -881,7 +929,7 @@ export default function XRPanel({
             <div style={card}>
               <div style={{ marginBottom: 10, color: "#c5daec" }}>{launcher ? "Quest · Touch" : controls}</div>
               {riderButton}
-              <div style={{ marginTop: 10 }}>{labels.riderHint}</div>
+              <div style={{ marginTop: 10 }}>{available || needsVR ? labels.riderHint : "Klawiatura i kamera · limit wejścia 25%"}</div>
             </div>
             <div style={card}>
               <div style={{ marginBottom: 10, color: "#c5daec" }}>{launcher ? "Quest · Touch" : controls}</div>
@@ -1044,7 +1092,7 @@ export default function XRPanel({
                         <strong data-rider-state={riderPanel?.state ?? "waiting"}>
                           {riderPanel?.state === "armed" ? "Napęd aktywny · limit 25%" :
                             riderPanel?.state === "arming" ? "Czekam na Pi…" :
-                            riderPanel?.state === "closed" ? "Sesja zakończona" : "Gaz + kierunek · limit 25%"}
+                            riderPanel?.state === "closed" ? "Sesja zakończona" : "W/S lub ←/→ · limit 25%"}
                         </strong>
                         <button
                           data-rider-stop=""
@@ -1071,7 +1119,7 @@ export default function XRPanel({
                           {(offline || riderDemo || riderLive) && <span data-xr-stats=""> · {stats}</span>}
                         </strong>
                         <div>
-                          U gaz · Q hamulec · B stop · {riderLive ? "W/S jazda · A/D łuk · ←/→ obrót" : physical ? "M wycentruj · Esc wyjdź" : "Przytrzymaj 1 zamrożenie obrazu / 2 brak prawego Touch / 3 utrata łącza"}
+                          U przyspiesz · Q hamulec · B STOP · {riderLive ? "W/S jazda · A/D łuk · ←/→ obrót" : physical ? "M wycentruj · Esc wyjdź" : "Przytrzymaj 1 zamrożenie obrazu / 2 brak prawego Touch / 3 utrata łącza"}
                         </div>
                       </div>
                     )}
@@ -1133,6 +1181,11 @@ export default function XRPanel({
           <span>{vr ? labels.exit : bench ? "WebXR · symulowane Touch (F8)" : "Wejdź do VR"}</span>
         </button>
       </div>
+      {visionSwitch}
+      {quest && chooser && !camera && checked && (
+        <button type="button" data-quest-vision="" disabled={pending || disconnected}
+          style={button} onClick={() => void previewQuestCamera()}>{labels.headset}</button>
+      )}
       {checked && !quest && simulation && !nativeTest && !vr && !camera && (
         <div data-xr-tools="" role="group" aria-label="Narzędzia deweloperskie" style={{
           maxWidth: 760, margin: "16px auto", display: "flex", flexWrap: "wrap",
@@ -1151,7 +1204,9 @@ export default function XRPanel({
           {diagnosis}
         </p>
       )}
-      {launcher && !vr && <p style={{ marginTop: 16, color: "#c5daec" }}>{labels.map}</p>}
+      {launcher && !vr && <p style={{ maxWidth: 760, margin: "16px auto", color: "#c5daec" }}>
+        {labels.map}{camera && <> {words.map}</>}
+      </p>}
       {!launcher && lastSession}
       {!launcher && !vr && readAction && <Diagnostics read={readAction} />}
       <p
@@ -1204,13 +1259,19 @@ export default function XRPanel({
         />
       </div>
       <p hidden={idlePhysical || launcher} style={{ margin: "14px auto", fontSize: 16 }}>
-        {riderLive && available ? "Prawy spust + drążek uruchamia jazdę · lewy hamulec · B STOP · X wyjście" : riderLive ? "U gaz · Q hamulec · B STOP · Esc wyjście" : riderDemo ? "Prawy spust gaz · lewy hamulec · lewy drążek jazda i łuki · prawy obrót · B STOP · X wyjście" : physical || (!simulation && camera && !vr && !exercise && !guided) ? words.map : bench ? "Próba USB na torze treningowym. Wejście obu kontrolerów jest generowane automatycznie." : nativeTest
+        {riderLive || riderDemo ? driveMap
+          : physical || (!simulation && camera && !vr && !exercise && !guided)
+            ? <>{driveMap} {input === "keyboard" ? labels.pcCamera : words.map}</>
+          : bench ? "Próba USB na torze treningowym. Wejście obu kontrolerów jest generowane automatycznie." : nativeTest
           ? "X/Y trzymaj w lewej dłoni, A/B w prawej. Wybierz „Wejdź do VR”. Po sygnale gotowości przytrzymaj jednocześnie prawy spust i oba drążki (lewy do przodu, prawy w bok). Lewy spust wciśnij dopiero na polecenie hamowania."
           : exercise && !camera
-            ? "Na postoju kliknij lewy drążek (C), wybierz profil w bok i kliknij ponownie. Lewy spust hamuje, prawy dodaje gazu. B stop · X wyjście."
+            ? <>Na postoju kliknij lewy drążek (C), wybierz profil w bok i kliknij ponownie.{" "}
+              {input === "keyboard"
+                ? "W/S jazda · ←/→ obrót · U przyspiesz · Q hamulec · B STOP · Esc wyjście."
+                : "Lewy drążek ↕ jazda · prawy ↔ obrót · prawy spust przyspiesza, lewy hamuje · B STOP · X wyjście."}</>
             : available
-              ? "W VR podnieś kontrolery, aby zobaczyć podpowiedzi. W oknie przeglądarki drążki przewijają stronę."
-              : needsVR ? support : "Na PC uruchom emulator Quest 3 i użyj klawiatury."}{" "}
+              ? <>W VR podnieś kontrolery, aby zobaczyć podpowiedzi. W oknie przeglądarki drążki przewijają stronę. {labels.map}</>
+              : needsVR ? support : <>Na PC uruchom emulator Quest 3 i użyj klawiatury. {labels.keys}</>}{" "}
         {simulation && !riderLive && !physical && (vr || !camera || exercise || guided) && "Sterowanie działa tylko w symulacji."}
       </p>
     </section>

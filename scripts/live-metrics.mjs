@@ -299,7 +299,7 @@ export async function measure(page, durationMs = 30000, shadow = false) {
       if (await check("STOP · hamulec", "/stop")) counts.brakedCycles++;
       await page.keyboard.up("q");
       await delay(220);
-      if (await check("puść gaz", "/stop")) counts.lockedCycles++;
+      if (await check("puść spusty", "/stop")) counts.lockedCycles++;
       if (counts.cycles % 20 === 0) console.log("5P", counts);
     }
     const release = shadow ? ["ArrowRight", "w", "u"] : ["ArrowRight", "w", "u", "q"];

@@ -1,13 +1,13 @@
 // Observe the simulator. No control output and no access to the robot.
 export const steps = [
   "Puść spusty i wycentruj oba drążki",
-  "Gaz i oba drążki · lewy w przód, prawy w bok",
-  "Trzymaj gaz i wciśnij lewy hamulec",
-  "Puść tylko hamulec. Trzymaj gaz",
+  "Prawy spust i oba drążki · lewy w przód, prawy w bok",
+  "Trzymaj prawy spust i wciśnij lewy hamulec",
+  "Puść tylko hamulec. Trzymaj prawy spust",
   "Puść wszystko i wycentruj drążki",
   "Uśpij i wybudź gogle",
   "Po powrocie wycentruj oba drążki",
-  "Gaz i oba drążki · lewy w przód, prawy w bok",
+  "Prawy spust i oba drążki · lewy w przód, prawy w bok",
 ];
 
 export type TrialReport = { passed: number; auto: boolean };
@@ -105,7 +105,7 @@ export class Trial {
     const unrelatedStop =
       status.startsWith("STOP") &&
       status !== "STOP · hamulec" &&
-      status !== "STOP · puść gaz i wycentruj drążki";
+      status !== "STOP · puść spusty i wycentruj drążki";
     if (
       interrupted ||
       (braking && (gas <= 0.1 || unrelatedStop || (n === 3 && moving)))
@@ -123,7 +123,7 @@ export class Trial {
           : n === 3
             ? !moving &&
               brake <= 0.1 &&
-              status === "STOP · puść gaz i wycentruj drążki"
+              status === "STOP · puść spusty i wycentruj drążki"
             : neutral && !moving && status.startsWith("Gotowy");
     if (!ok) {
       const restart = (n === 1 || n === 7) && status.startsWith("STOP");

@@ -1,0 +1,24 @@
+<resources>
+    <string name="robots">Robot controls</string>
+    <string name="vision">Vision · Quest cameras</string>
+    <string name="hint">Vision sends paired frames to your Venom over Wi-Fi.</string>
+    <string name="retry">Retry</string>
+    <string name="open">Reopen Venom XR.</string>
+    <string name="connecting">Connecting over Wi-Fi…</string>
+    <string name="browser">Meta Quest Browser is missing.</string>
+    <string name="cert">Cannot verify the Venom certificate.</string>
+    <string name="network">Check Wi-Fi and start Venom on the PC.</string>
+    <string name="permission">Allow headset cameras in Venom XR settings.</string>
+    <string name="unavailable">Calibrated Quest cameras unavailable.</string>
+    <string name="sync">No synchronized frames.</string>
+    <string name="starting">Starting both cameras…</string>
+    <string name="stopped">Cameras off</string>
+    <string name="stop">Stop cameras</string>
+    <string name="restart">Start cameras</string>
+    <string name="back">Back</string>
+    <string name="http">Vision · HTTP error %1$d</string>
+    <string name="stale">Waiting for results…</string>
+    <string name="center">Center %1$.2f m</string>
+    <string name="missing">Distance unavailable</string>
+    <string name="stats">Pair %1$d · %2$d ms · %3$s</string>
+</resources>

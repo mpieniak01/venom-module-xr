@@ -1,9 +1,9 @@
 import type { Hands, Pad } from "./controls";
 
-function pad(x: number, y: number, grip: number, gas = 0): Pad {
+function pad(x: number, y: number, grip: number): Pad {
   return {
     mapping: "xr-standard", axes: [0, 0, x, y],
-    buttons: [gas, grip, 0, 0, 0, 0].map(value => ({
+    buttons: [0, grip, 0, 0, 0, 0].map(value => ({
       value, pressed: value > 0.1, touched: value > 0,
     })),
   };
@@ -51,6 +51,8 @@ export class RiderKeys {
     const arrow = !grip && now - this.since < 350 ? this.code : "";
     const x = Number(arrow === "ArrowRight") - Number(arrow === "ArrowLeft");
     const y = Number(arrow === "ArrowDown") - Number(arrow === "ArrowUp");
-    return { left: pad(0, y, grip), right: pad(x, 0, grip, arrow ? 0.45 : 0) };
+    // 0.79 raw = 0.75 after the stick deadzone. Preserve the USB pulse
+    // ceiling of 0.45 before the Rider adapter applies its device limit.
+    return { left: pad(0, y * 0.79, grip), right: pad(x * 0.79, 0, grip) };
   }
 }

@@ -132,6 +132,8 @@ def build():
             "assets",
             "-o",
             "base.apk",
+            "--java",
+            "gen",
             "res.zip",
             cwd=work,
         )
@@ -156,6 +158,7 @@ def build():
             "-d",
             work / "classes",
             site,
+            work / "gen/pl/venom/xr/R.java",
             *sorted((HERE / "src").glob("*.java")),
         )
         with zipfile.ZipFile(work / "classes.jar", "w") as archive:

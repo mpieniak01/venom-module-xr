@@ -114,8 +114,8 @@ try {
   await page.waitForFunction(
     () =>
       window.labels.has("LEWY   ·   HAMULEC") &&
-      window.labels.has("PRAWY   ·   GAZ") &&
-      window.labels.has("Gotowy · prawy spust to gaz"),
+      window.labels.has("PRAWY   ·   PRZYSPIESZ") &&
+      window.labels.has("Gotowy · wychyl drążek"),
   );
   await page.evaluate(() => {
     window.device.controllers.right.updateButtonValue("trigger", 1);
@@ -128,7 +128,7 @@ try {
     window.device.controllers.right.updateButtonValue("trigger", 0.5);
   });
   await page.waitForFunction(
-    () => window.labels.has("■   POSTÓJ") && window.labels.has("Gaz · 50%"),
+    () => window.labels.has("■   POSTÓJ") && window.labels.has("Prawy spust · 50%"),
   );
   await page.evaluate(() => {
     window.labels.clear();
@@ -138,10 +138,13 @@ try {
   await page.waitForFunction(() => window.labels.has("■   POSTÓJ"));
   await page.evaluate(() => {
     const { right } = window.device.controllers;
+    window.labels.clear();
     right.updateButtonValue("b-button", 0);
     right.updateButtonValue("trigger", 0);
-    right.updateAxes("thumbstick", 0, -1);
+    right.updateAxes("thumbstick", 0, 0);
   });
+  await page.waitForFunction(() => window.labels.has("Gotowy · wychyl drążek"));
+  await page.evaluate(() => window.device.controllers.right.updateAxes("thumbstick", 0, -1));
   await page.waitForFunction(() => window.labels.has("Głowa   +30°"));
   await page.evaluate(() => {
     window.labels.clear();
@@ -212,7 +215,7 @@ try {
     }, value);
   const readyXR = () =>
     page.waitForFunction(() =>
-      window.labels.has("Gotowy · prawy spust to gaz"),
+      window.labels.has("Gotowy · wychyl drążek"),
     );
   await sticks(0);
   const track = page.getByRole("button", { name: /Tor treningowy/ });
@@ -456,7 +459,7 @@ try {
 
   // Pivot with the left stick centered. A pivot alone is not a dual-stick sample.
   await page.keyboard.down("u");
-  await gate("Gaz aktywny");
+  await gate("Przyspieszenie aktywne");
   await page.keyboard.down("ArrowLeft");
   await gate("Ruch wirtualny");
   await page.waitForTimeout(600);
@@ -468,7 +471,7 @@ try {
   await page.keyboard.down("q");
   await gate("STOP · hamulec");
   await page.keyboard.up("q");
-  await gate("STOP · puść gaz");
+  await gate("STOP · puść spusty");
   await page.keyboard.up("ArrowLeft");
   await page.keyboard.up("u");
   await gate("Gotowy");
@@ -566,7 +569,7 @@ try {
       if (kind === "pause") await cdp.send("Debugger.resume");
       disconnected = false;
     }
-    await gate("STOP · puść gaz");
+    await gate("STOP · puść spusty");
     await sleep(150);
     assert(!receiver.moving(), "held controls must not restart output");
     await page.keyboard.up("w");
@@ -616,7 +619,7 @@ try {
       if (kind === "detach") await sender.replaceTrack(null);
       else key("keydown");
       const stopped = await stop;
-      const locked = change("STOP · puść gaz");
+      const locked = change("STOP · puść spusty");
       const resume = performance.now();
       if (kind === "detach") await sender.replaceTrack(track);
       else key("keyup");
@@ -654,7 +657,7 @@ try {
     await page.keyboard.down(key);
     await gate(reason);
     await page.keyboard.up(key);
-    await gate("STOP · puść gaz");
+    await gate("STOP · puść spusty");
     await page.keyboard.up("w");
     await page.keyboard.up("u");
   }
@@ -707,7 +710,7 @@ try {
   assert(!valid({...payload, resume: {...payload.resume, expired: 9, events: []}}));
   assert(trial.every(({emulated, ...s}) => emulated && valid(s) && !s.video && s.training));
   assert(trial.some(s=>s.touch.status === "STOP · hamulec"));
-  assert(trial.some(s=>s.touch.status === "STOP · puść gaz i wycentruj drążki"));
+  assert(trial.some(s=>s.touch.status === "STOP · puść spusty i wycentruj drążki"));
   assert(final.training.hidden && final.training.afterDual && final.training.dual > final.training.afterDual);
   assert.equal(mediaRequests.length, beforeTraining);
   await page.waitForFunction(() => navigator.xr === window.originalXR);
@@ -763,7 +766,7 @@ try {
   await step(1);
   await page.waitForFunction(() =>
     window.positions.get("LEWY   X / Y") < window.positions.get("PRAWY   A / B") &&
-    window.positions.get("○ Drążek ↑") < window.positions.get("○ Trzymaj gaz")
+    window.positions.get("○ Drążek ↑") < window.positions.get("○ Trzymaj spust")
   );
   await sticks(1);
   await step(2);

@@ -91,6 +91,13 @@ try {
     }
     await page.addScriptTag({ content: outputFiles[0].text });
     await unsupported.waitFor();
+    if (!dedicated) {
+      await page.evaluate(() => { Object.defineProperty(window, "XRWebGLBinding", { value: undefined }); });
+      await page.locator("[data-quest-vision]").click();
+      await page.getByText(/Przeglądarka nie udostępnia/).waitFor();
+      assert.equal(await page.evaluate(() => window.requests.length), 0);
+      assert.equal(reservations.length, 0);
+    }
     assert(await rider.isDisabled());
     await noPC();
     if (launcher) {
@@ -203,8 +210,49 @@ try {
   await loona.click();
   await page.locator("[data-xr-physical]").waitFor();
   assert.equal(reservations.length, 4);
+  await verifyCameraTexture(browser);
   assert.deepEqual(unexpected, []);
   console.log("Quest main, Rider and library panels: WebXR recovery, offline, trusted gestures, robot switch, no PC fallback or real network");
 } finally {
   await browser.close();
+}
+
+// Synthetic pixels only. Exercise the same opaque texture -> JPEG source path
+// without asking for camera permissions or contacting a host.
+async function verifyCameraTexture(browser) {
+  const page = await browser.newPage();
+  await page.route("**/*", route => route.abort());
+  const { outputFiles } = await build({
+    stdin: { resolveDir: process.cwd(), contents: `
+      import * as THREE from "three";
+      import { cameraSampler } from "./web-next/quest-vision";
+      const renderer = new THREE.WebGLRenderer();
+      const raw = document.createElement("canvas");
+      const image = document.createElement("canvas");
+      image.width = 320;
+      image.height = 240;
+      const paint = image.getContext("2d");
+      paint.fillStyle = "red";
+      paint.fillRect(0, 0, 320, 120);
+      paint.fillStyle = "green";
+      paint.fillRect(0, 120, 320, 120);
+      const gl = renderer.getContext();
+      const texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      renderer.xr.getBinding = () => ({ getCameraImage: () => texture });
+      const reader = cameraSampler(renderer, raw);
+      reader.read({ width: 320, height: 240 });
+      window.colors = [40, 180].map(y => Array.from(raw.getContext("2d").getImageData(10, y, 1, 1).data));
+      reader.dispose();
+      renderer.dispose();
+    ` },
+    bundle: true, write: false,
+  });
+  await page.addScriptTag({ content: outputFiles[0].text });
+  assert.deepEqual(await page.evaluate(() => window.colors), [[255, 0, 0, 255], [0, 128, 0, 255]]);
+  await page.close();
 }

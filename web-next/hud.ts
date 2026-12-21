@@ -1,7 +1,9 @@
 import { driveChecks, steps, trialLabel, type TrialReport } from "./trial";
 import type { Preview } from "./profile-preview";
+import type { VisionHeader } from "./hud-vision";
 import {
   profiles,
+  driveScale,
   inputLabels,
   type InputMode,
   robots,
@@ -36,6 +38,7 @@ export function drawHUD(
   riderDemo = false,
   riderLive = false,
   inputMode?: InputMode,
+  vision?: VisionHeader,
 ) {
   const idle = !vr && !offline && !live;
   const touchInput = inputMode === "touch";
@@ -80,9 +83,16 @@ export function drawHUD(
     line(37 + i * 13, 33, 49 + i * 9, 59, teal);
   }
   c.lineWidth = 2;
-  label("VENOM   /   XR", 103, 36, 22, muted, true);
+  label(vision ? (riderLive ? "XR   /   RIDER-PI" : "XR   /   LOONA") : "VENOM   /   XR", 103, 36, 22, muted, true);
   label(inputMode ? inputLabels[inputMode] : "Okno przeglądarki", 103, 68, 23, teal, true);
-  label(
+  if (vision) {
+    box(377, 9, 509, 74, 16, "#132334");
+    c.font = "bold 22px Arial, sans-serif";
+    c.fillStyle = teal;
+    c.fillText(vision.title, 395, vision.detail ? 38 : 54, 473);
+    c.fillStyle = vision.warning ? amber : ice;
+    if (vision.detail) c.fillText(vision.detail, 395, 68, 473);
+  } else label(
     riderLive ? "RIDER-PI    /    KAMERA" : riderDemo ? "RIDER-PI    /    DemoPi" : offline
       ? profiles[sim.robot].name + "    /    Klik L · profil"
       : idle ? "WYBIERZ ROBOTA" : "LOONA    •    FPV",
@@ -157,7 +167,7 @@ export function drawHUD(
         true,
       );
       [p.drive, p.turn, p.head, p.gas].forEach((feature, j) =>
-        label(feature, cx + 20, 467 + j * 53, 27, ice),
+        label(feature, cx + 20, 467 + j * 53, 24, ice),
       );
     }
     label("↔  Lewy drążek wybiera profil", 92, 771, 32, ice, true);
@@ -189,7 +199,7 @@ export function drawHUD(
       // Keep all prompts for the same hand in one column, including on turns.
       const columns = [
         ["LEWY   X / Y", "Puść hamulec", "Drążek ↑", 0, 2],
-        ["PRAWY   A / B", "Trzymaj gaz", "Drążek → lub ←", 1, 3],
+        ["PRAWY   A / B", "Trzymaj spust", "Drążek → lub ←", 1, 3],
       ] as const;
       columns.forEach(([hand, trigger, axis, t, a], i) => {
         const x = 52 + i * 532;
@@ -218,12 +228,12 @@ export function drawHUD(
         ? "Puść lewy spust (X/Y)"
         : !checks[1]
           ? stick(input.left).some(Boolean) || stick(input.right)[0]
-            ? "Dodaj gaz prawym spustem (A/B)"
+            ? "Przyspiesz prawym spustem (A/B)"
             : "Wciśnij prawy spust (A/B) i trzymaj"
           : !checks[2]
-            ? "Trzymaj gaz i wychyl lewy drążek ↑"
+            ? "Trzymaj prawy spust i wychyl lewy drążek ↑"
             : !checks[3]
-              ? "Trzymaj gaz i ↑. Dodaj prawy drążek →"
+              ? "Trzymaj prawy spust i ↑. Dodaj prawy drążek →"
               : "Utrzymaj całą kombinację przez sekundę"
       : !trial.auto && (n === 0 || n === 6) && (!input.left || !input.right)
         ? !input.left && !input.right
@@ -240,7 +250,7 @@ export function drawHUD(
               : steps[n];
     box(52, 784, 1048, 104, 16, "rgba(4,15,28,.96)");
     label(trialLabel(trial), 78, 838, 26, teal, true);
-    label(hint, 362, 838, 29, ice, true);
+    label(hint, 362, 838, 27, ice, true);
     for (let i = 0; i < steps.length; i++)
       box(
         78 + i * 125,
@@ -302,7 +312,7 @@ export function drawHUD(
     label(direction, 1168, 195, 25, sim.moving ? teal : amber, true);
     box(1160, 222, 330, 228, 16, "#091828");
     (riderKeys ? ["Spacja   Włącz jazdę", "↑ / ↓   Przód i tył", "← / →   Obrót w miejscu", "Puść strzałkę po ruchu", "B / Esc   STOP i wyjście"] :
-      touchInput ? ["Spust P   Gaz", "Spust L   Hamulec", "Lewy   Jazda i łuki", "Prawy   Obrót", "B   STOP     X   Wyjście"] : ["U   Gaz     Q   Hamulec", "W / S   Przód i tył", "A / D   Łuk w ruchu", "← / →   Obrót w miejscu", "B   STOP     Esc   Wyjście"]).forEach((line, i) =>
+      touchInput ? ["Lewy   Jazda i łuki", "Prawy ↔   Obrót", "Spust P   Przyspiesz", "Spust L   Hamulec", "B   STOP     X   Wyjście"] : ["U Przyspiesz  Q Hamulec", "W / S   Przód i tył", "A / D   Łuk w ruchu", "← / →   Obrót w miejscu", "B   STOP     Esc   Wyjście"]).forEach((line, i) =>
       label(line, 1178, 259 + i * 41, 22, i === 4 ? "#ff918d" : ice, true));
     label(riderKeys ? "USB · impuls do 350 ms" : "Limit wejścia 25%", 1168, 512, 22, amber, true);
   } else {
@@ -365,17 +375,23 @@ export function drawHUD(
     );
     label(sim.robot === "rider" ? `Skręt ${Math.round(sim.spin * (riderLive ? 25 : 100))}%` : vr ? yaw + "° / " + pitch + "° VR" : "—", 1340, 757, 18, muted);
   }
-  for (const [i, pad] of [input.left, input.right].entries()) {
-    const pressure = Math.round((pad?.buttons[0]?.value || 0) * 100);
+  const triggers = riderKeys ? [] : [input.left, input.right];
+  for (const [i, pad] of triggers.entries()) {
+    // Raw trigger pressure stays on the controller. Here the multiplier
+    // describes the available stick range, independent of actual speed.
+    const raw = pad?.buttons[0]?.value;
+    const valid = raw !== undefined && Number.isFinite(raw) && raw >= 0 && raw <= 1;
+    const value = valid ? (i ? driveScale(raw) : raw) : 0;
+    const reading = i ? "×" + value.toFixed(2).replace(".", ",") : Math.round(value * 100) + "%";
     const y = 808 + i * 57;
     const accent = i ? teal : "#ff918d";
-    label(inputMode === "keyboard" ? (i ? "U   GAZ" : "Q   HAMULEC")
-      : i ? "R   GAZ" : "L   HAMULEC", 1168, y, 22, accent, true);
+    label(inputMode === "keyboard" ? (i ? "U   PRZYSPIESZ" : "Q   HAMULEC")
+      : i ? "P   PRZYSPIESZ" : "L   HAMULEC", 1168, y, 22, accent, true);
     c.textAlign = "right";
-    label(pad ? pressure + "%" : "—", 1480, y, 22, ice, true);
+    label(valid ? reading : "—", 1480, y, 22, ice, true);
     c.textAlign = "start";
     box(1168, y + 12, 312, 9, 4, "#30465c");
-    if (pressure > 0) box(1168, y + 12, 3.12 * pressure, 9, 4, accent);
+    if (value > 0) box(1168, y + 12, 312 * value, 9, 4, accent);
   }
   const status = vr
     ? (instruction ?? sim.guard.status)

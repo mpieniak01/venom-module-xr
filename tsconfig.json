@@ -3,7 +3,13 @@
     "strict": true, "noEmit": true, "skipLibCheck": true,
     "jsx": "react-jsx", "module": "esnext", "moduleResolution": "bundler",
     "target": "es2022", "types": ["react", "webxr"],
-    "paths": { "@/optional-modules/venom-module-loona/*": ["../venom-module-loona/web-next/*"] }
+    "paths": {
+      "@/optional-modules/venom-module-loona/*": ["../venom-module-loona/web-next/*"],
+      "@/lib/optional-modules/vision-stream": [
+        "../../web-next/lib/optional-modules/vision-stream.ts",
+        "../host/web-next/lib/optional-modules/vision-stream.ts"
+      ]
+    }
   },
   "files": ["web-next/panel.tsx"]
 }

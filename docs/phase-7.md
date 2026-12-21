@@ -6,22 +6,22 @@ Użyj modułu Loona 0.4.0 i SDK loona-robot 0.3.0. Wersje klienta i pilota musz�
 
 | Funkcja | Quest Touch | Emulator PC |
 | --- | --- | --- |
-| Gaz | Prawy spust wskazujący | U |
+| Przyspieszenie | Prawy spust wskazujący | U |
 | Hamulec | Lewy spust wskazujący | Q |
-| Przód i tył | Gaz i lewy drążek ↑ lub ↓ | U i W lub S |
+| Przód i tył | Lewy drążek ↑ lub ↓ | W lub S |
 | Łuk w obie strony | Podczas jazdy odchyl lewy drążek po skosie | Dodaj A lub D |
-| Obrót w miejscu | Przy wycentrowanym lewym drążku użyj gazu i prawego drążka ← lub → | U i ← lub → |
+| Obrót w miejscu | Przy wycentrowanym lewym drążku wychyl prawy drążek ← lub → | ← lub → |
 | Kamera w ruchu i na postoju | Prawy drążek ↑ lub ↓ | ↑ lub ↓ |
 | Wycentrowanie kamery | Klik prawego drążka | M |
 | STOP, zakończenie sesji | B zatrzymuje, X kończy sesję | B, następnie X lub Esc |
 
-Gaz i wychylenie regulują zadaną prędkość w zakresie 0–40. Shift w emulatorze zmniejsza oba wejścia. Łuk ma zakres do 45° na stronę. Po puszczeniu prawego drążka kamera zachowuje cel. HUD pokazuje kierunek, prędkość zadaną, cel serwa 300–550 ze środkiem 400 oraz powód zatrzymania. Rzeczywistej prędkości i kąta głowy nie mierzymy.
+Przy pełnym wychyleniu drążka prędkość zadana wynosi 24 bez gazu, 32 przy połowie gazu i 40 przy pełnym gazie. Shift w emulatorze zmniejsza oba wejścia. Łuk ma zakres do 45° na stronę. Po puszczeniu prawego drążka kamera zachowuje cel. HUD pokazuje kierunek, prędkość zadaną, cel serwa 300–550 ze środkiem 400 oraz powód zatrzymania. Rzeczywistej prędkości i kąta głowy nie mierzymy.
 
-Po wejściu do sterowania puść wszystko, wycentruj drążki i zaczekaj na „Gotowy”. Potem wybierz kierunek i dodaj gazu w dowolnej kolejności. Gdy puścisz sam gaz, możesz nadal trzymać kierunek i ponownie dodać gazu.
+Po wejściu do sterowania puść wszystko, wycentruj drążki i zaczekaj na „Gotowy”. Sam kierunek uruchamia jazdę lub obrót. Gaz można dodać przed wychyleniem drążka lub po nim. Puszczenie gazu przywraca prędkość bazową. Aby się zatrzymać, wycentruj oba drążki lub zahamuj lewym spustem.
 
 Jazda wymaga świeżych danych. Przy zmianie między jazdą w przód, cofaniem i obrotem możesz trzymać gaz. XR wysyła pośredni STOP i czeka, aż pilot przyjmie neutralne polecenie. Jeśli zmiana trwa zbyt długo, a także po hamowaniu, użyciu B lub utracie sterowania, puść wszystkie przyciski i spusty, wycentruj drążki i zaczekaj na „Gotowy”. Klient może ponowić wyłącznie neutralną próbkę po przejściowym błędzie TELEOP_NEUTRAL podczas kończenia STOP. Po trwałym błędzie wyjdź przez X i usuń przyczynę.
 
-Pilot pilnuje ważności polecenia przez maksymalnie 350 ms i wymaga postępu licznika obrazu w ciągu 300 ms. Bateria musi mieć co najmniej 20% i odczyt sprzed najwyżej 30 s. Są to progi programowe. Wysłanie STOP wymaga działającego sterownika i połączenia z robotem.
+Pilot pilnuje ważności polecenia przez maksymalnie 350 ms i w trybie kamery wymaga postępu licznika obrazu w ciągu 300 ms. Na PC można przed jazdą wybrać [obserwację bezpośrednią](../README_PL.md). Bateria musi mieć co najmniej 20% i odczyt sprzed najwyżej 30 s. Są to progi programowe. Wysłanie STOP wymaga działającego sterownika i połączenia z robotem.
 
 ## 7F · odtworzenie offline
 
@@ -38,8 +38,8 @@ Test otwiera panel z emulowanym Questem 3 w Chromium, syntetycznym obrazem i prz
 1. Ustaw Loonę poza ładowarką na płaskiej podłodze, z dala od schodów i przeszkód. Przy robocie pozostaje obserwator, który może go zatrzymać.
 2. Zamknij inne podglądy. Na Queście otwórz zakładkę Venom XR i wybierz **Robot fizyczny → Loona · panel sterowania**. XR rezerwuje wolnego pilota lub korzysta z istniejącej rezerwacji Venoma. Sprawdź stan STOP i świeży odczyt baterii w panelu Loony. Zaczekaj na płynny obraz.
 3. Wybierz **Steruj Looną w VR**. Zwolnij spusty i wycentruj drążki. Przy „Gotowy” sprawdź na postoju kamerę góra, dół i klik do środka. Jeśli obraz się zatrzyma albo cel nie odpowiada ruchowi, zakończ próbę.
-4. Na małym gazie przejedź krótko do przodu, wykonaj oba łuki i zmień pozycję kamery. Zahamuj lewym spustem. Przytrzymanie gazu po puszczeniu hamulca nie powinno wznowić jazdy. Puść wszystko.
-5. Przy wolnej przestrzeni sprawdź cofanie i oba obroty. Obserwuj STOP przy zmianie kierunku. Sprawdź zatrzymanie po puszczeniu gazu i przez B. Wyjdź przez X, sprawdź postój i zamknij podgląd. Przy niepotwierdzonym STOP obserwator od razu zatrzymuje robota.
+4. Lekko wychyl lewy drążek do przodu bez gazu, wykonaj oba łuki i zmień pozycję kamery. Zahamuj lewym spustem. Przytrzymanie gazu po puszczeniu hamulca nie powinno wznowić jazdy. Puść wszystko.
+5. Przy wolnej przestrzeni sprawdź cofanie i oba obroty. Obserwuj STOP przy zmianie kierunku. Sprawdź zwolnienie po puszczeniu gazu oraz zatrzymanie po wycentrowaniu obu drążków i przez B. Wyjdź przez X, sprawdź postój i zamknij podgląd. Przy niepotwierdzonym STOP obserwator od razu zatrzymuje robota.
 6. Porównaj w tej samej sesji czas i kierunek ruchów z wpisami pilota „Wysłano 100” i „Wysłano STOP” oraz obserwacją ruchu kół i głowy. Sam obraz lub status „Pilot przyjął ruch” nie potwierdza wysyłki do napędu.
 
 ### Zmiana urządzenia podczas jednej rezerwacji
