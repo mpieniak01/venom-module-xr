@@ -146,15 +146,22 @@ async function run(name, fault) {
       name,
     );
     assert.equal(requests[0].body.direction, "forward");
-    // Continued gas, even after tracking/feed returns.
-    for (let i = 0; i < 10; i++) {
-      await step(forward);
-      assert(!receiver.moving() && !sim.moving, name);
+    if (name === "release") {
+      // A regular throttle release is not a fault. Changing direction at
+      // zero throttle keeps the wheels stopped and needs no re-centering.
+      await repeat({ y: -1 }, 6);
+      await repeat({ x: 1 }, 6);
+    } else {
+      // Continued gas, even after tracking/feed returns.
+      for (let i = 0; i < 10; i++) {
+        await step(forward);
+        assert(!receiver.moving() && !sim.moving, name);
+      }
+      await repeat({ y: -1 }, 3); // release without centering
+      await repeat(forward, 5);
+      await repeat({}, 6);
     }
-    await repeat({ y: -1 }, 3); // release without centering
-    await repeat(forward, 5);
     assert.equal(requests.length, 2, name);
-    await repeat({}, 6);
     assert(sim.guard.neutral && !receiver.moving(), name);
     await repeat(rightTurn, 4);
     assert(sim.moving && receiver.moving(), name + " rearm");

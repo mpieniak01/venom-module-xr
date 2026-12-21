@@ -1,0 +1,63 @@
+package pl.venom.xr;
+
+import java.io.*;
+import java.net.URI;
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
+
+// No host or credentials required. An attempt to contact an upstream fails this test.
+final class Site { static final String ORIGIN = "invalid://offline"; }
+
+public final class RelayTest {
+    private static final String HOST = "Host: 127.0.0.1:31000\r\n";
+    private static final String SAME = "Origin: http://127.0.0.1:31000\r\nSec-Fetch-Site: same-origin\r\n";
+    private static int checks;
+    private static void check(boolean ok) {
+        if (!ok) throw new AssertionError("Check " + (checks + 1));
+        checks++;
+    }
+
+    private static String request(Relay r, String line, String headers, int code) throws Exception {
+        byte[] raw = (line + " HTTP/1.1\r\n" + headers + "\r\n").getBytes(ISO_8859_1);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        r.handle(new ByteArrayInputStream(raw), out, () -> {throw new AssertionError("Network");});
+        String result = out.toString("ISO-8859-1");
+        check(result.startsWith("HTTP/1.1 " + code + " "));
+        return result;
+    }
+
+    public static void main(String[] args) throws Exception {
+        Relay relay = new Relay(31000, path -> new ByteArrayInputStream(path.getBytes(ISO_8859_1)));
+        String old = URI.create(relay.ticket()).getPath();
+        String path = URI.create(relay.ticket()).getPath();
+        request(relay,"GET " + old, HOST,403);
+        request(relay,"GET " + path,"Host: elsewhere\r\n",400);
+        String redirect = request(relay,"GET " + path,HOST,302);
+        check(redirect.contains("Location: /xr?quest=1\r\n"));
+        check(redirect.contains("HttpOnly; SameSite=Strict"));
+        String auth = HOST + "Cookie: " + redirect.split("Set-Cookie: ")[1].split(";")[0] + "\r\n";
+        request(relay,"GET " + path,HOST,403);
+        request(relay,"GET /xr?quest=1",HOST,403);
+        check(request(relay,"GET /xr?quest=1",auth,200).endsWith("index.html"));
+        check(request(relay,"GET /panel.js",auth,200).endsWith("panel.js"));
+        request(relay,"GET /api/v1/rider/config",HOST,403);
+        request(relay,"POST /xr/telemetry",auth,403);
+        request(relay,"POST /xr/telemetry",auth+SAME.replace("31000","31001"),403);
+        request(relay,"POST /xr/telemetry",auth+SAME.replace("same-origin","cross-site"),403);
+        request(relay,"POST /xr/telemetry",auth+SAME+"Content-Length: 1048577\r\n",413);
+        request(relay,"POST /xr/telemetry",auth+SAME+"Transfer-Encoding: chunked\r\n",400);
+        request(relay,"DELETE /api/loona/v1/reservation",auth+SAME,404);
+        request(relay,"GET /api/v1/rider/../config",auth,404);
+        request(relay,"GET //example.com",auth,404);
+        request(relay,"GET /_next/static/x",auth,404);
+        request(relay,"GET /api/loona/v1/media/%2e%2e/events",auth,404);
+        check(Relay.allowed("POST","/xr/supervision"));
+        check(Relay.allowed("GET","/api/v1/rider/status?section=motion"));
+        check(Relay.allowed("GET","/api/v1/rider/camera/raw"));
+        check(Relay.allowed("POST","/api/v1/rider/control"));
+        check(Relay.allowed("POST","/api/loona/v1/media/abc-123/signal"));
+        check(Relay.allowed("POST","/api/loona/v1/media/abc-123/frame"));
+        check(Relay.allowed("POST","/api/loona/v1/stop"));
+        check(Relay.allowed("DELETE","/api/loona/v1/media/abc-123"));
+        System.out.println("OK: " + checks + " relay checks");
+    }
+}

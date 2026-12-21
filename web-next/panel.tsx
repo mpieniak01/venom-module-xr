@@ -1,17 +1,21 @@
 "use client";
 
+import type { RiderPanel } from "./rider-view";
 import { exchange } from "./exchange";
 import type { Exchange } from "./watchdog";
 import { Diagnostics, type ReadAction } from "./diagnostics";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
+import { loonaRequest, type LoonaReservation } from "@/optional-modules/venom-module-loona/lib/loona-api";
 import { LoonaMediaSession } from "@/optional-modules/venom-module-loona/lib/loona-webrtc";
 import { traceEntry } from "./entry";
+import { isQuestBrowser } from "./quest-browser.mjs";
 import { lastReport } from "./telemetry";
 import { TouchView, type TouchDisplay } from "./touch-view";
 import type { Preview } from "./profile-preview";
 import { Simulator, profiles, robots, type Robot } from "./controls";
 import { driveLabels } from "./physical";
+import { launcherLabels } from "./quest-launcher";
 import { drawHUD, width, height, screen } from "./hud";
 
 function resumeVideo(element: HTMLVideoElement | null) {
@@ -44,7 +48,14 @@ export default function XRPanel({
   readAction,
   superviseAction = exchange,
 }: PanelProps) {
+  const [launcher, setLauncher] = useState(false);
+  const [disconnected, setDisconnected] = useState(false);
+  const [labels, setLabels] = useState(() => launcherLabels("pl"));
   const [monitorOnly, setMonitorOnly] = useState(false);
+  const [riderOnly, setRiderOnly] = useState(false);
+  const [directSight, setDirectSight] = useState(false);
+  const [simulation, setSimulation] = useState(false);
+  const [usbPanel, setUsbPanel] = useState(false);
   const [trainingOnly, setTrainingOnly] = useState(false);
   const [robot, setRobot] = useState<Robot>("sim");
   const [sample, setSample] = useState<Preview>();
@@ -56,7 +67,10 @@ export default function XRPanel({
   const [physical, setPhysical] = useState(false);
   const [words, setWords] = useState(() => driveLabels("pl"));
   useEffect(() => setWords(driveLabels(document.documentElement.lang)), []);
-  const padProfile = offline ? robot : exercise || physical ? "loona" : undefined;
+  const [riderDemo, setRiderDemo] = useState(false);
+  const [riderLive, setRiderLive] = useState(false);
+  const [riderPanel, setRiderPanel] = useState<RiderPanel>();
+  const padProfile = riderDemo || riderLive ? "rider" : offline ? robot : exercise || physical ? "loona" : undefined;
   const pads = useRef<TouchDisplay>(null);
   const emulator = useRef<(() => void) | null>(null);
   const endurance = useRef(false);
@@ -79,6 +93,7 @@ export default function XRPanel({
   const session = useRef<XRSession | null>(null);
   const [report, setReport] = useState("");
   const entry = useRef<ReturnType<typeof traceEntry> | null>(null);
+  const openingPilot = useRef<AbortController | null>(null);
   const [pending, setPending] = useState(false);
   const [diagnosis, setDiagnosis] = useState("");
   const [vr, setVR] = useState(false);
@@ -87,6 +102,9 @@ export default function XRPanel({
   const connected = cameraState === "ready";
   const [message, setMessage] = useState("");
   const [available, setAvailable] = useState(false);
+  const [quest, setQuest] = useState(false);
+  const retryVR = useRef<() => void>(() => {});
+  const requesting = useRef(false);
   const [support, setSupport] = useState("Sprawdzam WebXR…");
 
   useEffect(() => {
@@ -96,6 +114,15 @@ export default function XRPanel({
     }
     const training =
       new URLSearchParams(location.search).get("training") === "1";
+    const dedicated = !training && new URLSearchParams(location.search).get("rider") === "live";
+    setRiderOnly(dedicated);
+    setSimulation(training);
+    const selectInput = () => {
+      if (!session.current && !requesting.current)
+        setUsbPanel(dedicated && location.origin === "http://127.0.0.1:3300" && location.hash === "#usb-keys");
+    };
+    selectInput();
+    window.addEventListener("hashchange", selectInput);
     setTrainingOnly(training);
     if (training) {
       setExercise(true);
@@ -106,33 +133,56 @@ export default function XRPanel({
         setGuided(true);
       }
     }
-    setReport(lastReport());
-    let active = true;
-    const probe = async (mode: XRSessionMode) =>
-      !!(await navigator.xr?.isSessionSupported(mode).catch(() => false));
-    void Promise.all([probe("immersive-vr"), probe("immersive-ar")]).then(
-      ([v, a]) => {
-        if (!active) return;
-        setAvailable(v);
+    setReport(lastReport(dedicated));
+    const fromLibrary = !training && !dedicated && new URLSearchParams(location.search).get("quest") === "1";
+    setLauncher(fromLibrary);
+    const headset = fromLibrary || isQuestBrowser(navigator.userAgent);
+    const connectivity = () => setDisconnected(!navigator.onLine);
+    if (fromLibrary) {
+      setLabels(launcherLabels(document.documentElement.lang));
+      connectivity();
+      window.addEventListener("online", connectivity);
+      window.addEventListener("offline", connectivity);
+    }
+    setQuest(headset);
+    // Browser focus can return after wake without reloading the document.
+    // Probe support only, never enter a session outside the user's click.
+    let revision = 0;
+    let timer: number | undefined;
+    const detect = () => {
+      if (session.current || requesting.current || emulator.current) return;
+      const attempt = ++revision;
+      window.clearTimeout(timer);
+      const finish = (supported: boolean) => {
+        if (attempt !== revision) return;
+        ++revision;
+        window.clearTimeout(timer);
+        if (session.current || requesting.current || emulator.current) return;
+        setAvailable(supported);
         setChecked(true);
-        traceEntry(saveAction)(v ? "ready" : "unsupported");
-        setSupport(
-          [
-            window.isSecureContext
-              ? "Bezpieczny kontekst"
-              : "Wymagany HTTPS lub localhost",
-            "WebRTC " + (window.RTCPeerConnection ? "✓" : "—"),
-            "VR " + (v ? "✓" : "—"),
-            "AR " + (a ? "✓" : "—"),
-          ].join("   ·   "),
-        );
-      },
-    );
+        traceEntry(saveAction, dedicated)(supported ? "ready" : "unsupported");
+        setSupport(!window.isSecureContext ? "WebXR wymaga HTTPS lub localhost"
+          : supported ? "WebXR dostępne" : "WebXR niedostępne w tym oknie");
+      };
+      timer = window.setTimeout(() => finish(false), 3500);
+      if (!navigator.xr?.isSessionSupported) return finish(false);
+      try {
+        void navigator.xr.isSessionSupported("immersive-vr").then(finish, () => finish(false));
+      } catch {
+        finish(false);
+      }
+    };
+    retryVR.current = detect;
+    detect();
+    const refresh = () => {
+      if (!document.hidden && (headset || dedicated)) detect();
+    };
     const ctx = canvas.current!.getContext("2d")!;
     drawHUD(ctx, new Simulator(), {}, false, false, 0, 0, training);
     const cleanup = () => {
       void session.current?.end().catch(() => {});
       releaseEmulator();
+      openingPilot.current?.abort();
       media.current?.close();
     };
     const otherClick = (event: MouseEvent) => {
@@ -142,21 +192,52 @@ export default function XRPanel({
         !canvas.current?.closest("section")?.contains(event.target)
       )
         return;
-      if (event.target.closest("[data-xr-enter], [data-xr-exercise]")) return;
-      traceEntry(saveAction)(
+      if (event.target.closest("[data-xr-enter], [data-xr-exercise], [data-xr-mode], [data-xr-retry]")) return;
+      traceEntry(saveAction, dedicated)(
         event.target.closest("button") ? "camera" : "outside",
         event.isTrusted,
       );
     };
     document.addEventListener("click", otherClick, true);
+    // Quest Browser can resume with hasFocus() changed and no focus event.
+    // Track transitions on Quest and on the dedicated Rider screen.
+    let previousFocus = document.hasFocus();
+    const focusChanged = () => {
+      const current = document.hasFocus();
+      if (current === previousFocus) return;
+      previousFocus = current;
+      if (current) refresh();
+      if (dedicated && !session.current && !entry.current && !document.hidden)
+        traceEntry(saveAction, true)("rider-visible");
+    };
+    const focusTimer = headset || dedicated ? window.setInterval(focusChanged, 1000) : undefined;
     const resume = () => {
       if (!document.hidden) resumeVideo(video.current);
+      refresh();
+      previousFocus = document.hasFocus();
+      if (dedicated && !session.current && !entry.current)
+        traceEntry(saveAction, true)(document.hidden ? "rider-hidden" : "rider-visible");
     };
+    const onFocus = () => {
+      if (previousFocus === document.hasFocus()) refresh();
+      focusChanged();
+    };
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", focusChanged);
     document.addEventListener("visibilitychange", resume);
+    window.addEventListener("pageshow", refresh);
     window.addEventListener("pagehide", cleanup);
     return () => {
-      active = false;
+      ++revision;
+      window.clearTimeout(timer);
+      window.removeEventListener("online", connectivity);
+      window.removeEventListener("offline", connectivity);
+      window.removeEventListener("pageshow", refresh);
+      window.removeEventListener("hashchange", selectInput);
       document.removeEventListener("click", otherClick, true);
+      window.clearInterval(focusTimer);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", focusChanged);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("pagehide", cleanup);
       cleanup();
@@ -203,14 +284,46 @@ export default function XRPanel({
     return (client as (LoonaMediaSession & { connectedPeerId?: string | null }) | null)?.connectedPeerId;
   }
 
-  function toggleCamera() {
+  async function toggleCamera(event: React.MouseEvent<HTMLButtonElement>) {
+    if (!event.isTrusted || openingPilot.current) return;
     if (trainingOnly || (exercise && !media.current)) return;
     setDiagnosis("");
     if (media.current) {
       media.current.close();
       return;
     }
-    setMessage("");
+    if (simulation || pending || document.hidden) return;
+    const opening = new AbortController();
+    openingPilot.current = opening;
+    setPending(true);
+    setMessage(labels.pilot);
+    const signal = AbortSignal.any([opening.signal, AbortSignal.timeout(24000)]);
+    const readPilot = () => loonaRequest<LoonaReservation>("/reservation", { signal });
+    try {
+      let pilot = await readPilot();
+      if (pilot.phase === "available" && !pilot.program_running && !pilot.displaying && !document.hidden) {
+        // Only this explicit physical-panel action may open a free pilot.
+        // Never replace an active pilot or retry a lost reservation.
+        pilot = await loonaRequest<LoonaReservation>("/reservation", { method: "POST", signal });
+      }
+      while (pilot.phase === "reserving" && !document.hidden) {
+        await new Promise(resolve => window.setTimeout(resolve, 400));
+        signal.throwIfAborted();
+        pilot = await readPilot();
+      }
+      if (document.hidden || pilot.phase !== "reserved" || pilot.program_running || pilot.displaying) {
+        setMessage(pilot.phase === "lost" || pilot.phase === "unavailable"
+          ? labels.unavailable
+          : labels.busy);
+        return;
+      }
+    } catch {
+      if (!opening.signal.aborted) setMessage(labels.unreachable);
+      return;
+    } finally {
+      openingPilot.current = null;
+      if (!opening.signal.aborted) setPending(false);
+    }
     const target = canvas.current!;
     const client = new LoonaMediaSession(
       video.current!,
@@ -224,14 +337,14 @@ export default function XRPanel({
           setCamera(false);
           const issue: string | undefined = state.issue;
           if (issue === "stopping") {
-            setMessage("Jazda zablokowana. Loona nie potwierdziła zamknięcia poprzedniego podglądu. Spróbuj ponownie za chwilę.");
+            setMessage(labels.stopping);
           } else if (issue === "inUse") {
-            setMessage("Zamknij podgląd w drugiej karcie i spróbuj ponownie.");
+            setMessage(labels.inUse);
           } else {
-            setMessage(issue ? "Brak obrazu. Sprawdź rezerwację pilota i połączenie WebRTC." : "");
+            setMessage(issue ? labels.missing : "");
           }
         } else {
-          setMessage(live.current ? "" : "Oczekiwanie na obraz z Loony…");
+          setMessage(live.current ? "" : labels.video);
         }
         drawHUD(
           target.getContext("2d")!,
@@ -246,8 +359,18 @@ export default function XRPanel({
     );
     media.current = client;
     setCamera(true);
-    setMessage("Łączenie z kamerą…");
+    setMessage(labels.camera);
     void client.start();
+  }
+
+  async function exitVR() {
+    try {
+      await session.current?.end();
+    } catch (error) {
+      // The headset can end WebXR while camera shutdown is still pending.
+      if (!(error instanceof DOMException && error.name === "InvalidStateError"))
+        setDiagnosis(labels.closing);
+    }
   }
 
   async function toggleVR(
@@ -255,13 +378,24 @@ export default function XRPanel({
     emulate = false,
     automatic = false,
     drive = false,
+    mode?: "demo" | "live",
   ) {
     if (!automatic || e.isTrusted) remaining.current = 0;
     if (session.current) {
-      await session.current.end();
+      await exitVR();
       return;
     }
-    if (pending || (automatic && (!emulate || media.current || camera))) return;
+    if (!checked || pending || requesting.current ||
+        (emulate ? quest : !available) ||
+        (automatic && (!emulate || media.current || camera))) return;
+    const demo = mode === "demo";
+    const real = mode === "live";
+    const physicalRequested = drive || real;
+    if (!riderOnly && !trainingOnly && simulation === physicalRequested) return;
+    if (riderOnly && (!real || emulate || !available)) return;
+    if (real && (emulate === available || exercise)) return;
+    if (mode && (!e.isTrusted || camera || media.current || automatic || drive ||
+      guided || trainingOnly || bench || nativeTest)) return;
     const peer = cameraPeer(media.current);
     if (drive && (!peer || !e.isTrusted || !live.current || !camera || automatic || guided ||
       exercise || trainingOnly || bench || nativeTest)) {
@@ -270,7 +404,7 @@ export default function XRPanel({
       return;
     }
     const drill =
-      automatic || exercise || media.current
+      mode || automatic || exercise || media.current
         ? {
             robot,
             guided: automatic || guided,
@@ -284,7 +418,14 @@ export default function XRPanel({
             select: setRobot,
             detail: setSample,
             faults: new Set<string>(),
-            offline: !media.current,
+            riderDemo: demo,
+            directSight: directSight && emulate && !available && physicalRequested &&
+              e.isTrusted && !automatic && !simulation && !bench && !nativeTest,
+            riderDirect: real && e.isTrusted && !automatic,
+            usbKeys: usbPanel && riderOnly && real && !emulate && location.origin === "http://127.0.0.1:3300"
+              && location.hash === "#usb-keys",
+            riderLive: real ? setRiderPanel : undefined,
+            offline: !mode && !media.current,
             physical: drive && peer ? peer : undefined,
             shadow: emulate && exercise && !!media.current,
             report: (status: string, fault?: string) => {
@@ -305,22 +446,23 @@ export default function XRPanel({
       : saveAction;
     const trace = emulate || bench
       ? traceEntry(save)
-      : (entry.current ?? traceEntry(save));
+      : (entry.current ?? traceEntry(save, real));
     entry.current = null;
     trace("click", e.isTrusted);
+    requesting.current = true;
     setPending(true);
-    setDiagnosis("Czekam na odpowiedź WebXR…");
+    setDiagnosis(labels.waiting);
     let granted = false;
     const waiting = window.setTimeout(() => {
       trace("waiting");
-      setDiagnosis("WebXR nadal czeka. Sprawdź komunikat w goglach.");
+      setDiagnosis(labels.delayed);
     }, 8000);
     try {
       trace("request");
       if (emulate) {
         const { installQuest } = await import("./emulator");
         if (!canvas.current) return;
-        const installed = installQuest(drill?.faults, automatic, drive);
+        const installed = installQuest(real ? undefined : drill?.faults, automatic, drive || real);
         emulator.current = installed.close;
         if (automatic && drill?.offline) drill.advance = installed.advance;
       }
@@ -344,6 +486,9 @@ export default function XRPanel({
         return;
       }
       resumeVideo(video.current);
+      setRiderPanel(undefined);
+      setRiderLive(real);
+      setRiderDemo(demo);
       setPhysical(drive);
       session.current = current;
       setReport("");
@@ -371,9 +516,13 @@ export default function XRPanel({
               location.pathname + location.search + "#touch",
             );
           }
+          setDirectSight(false);
           setPhysical(false);
+          setRiderDemo(false);
+          setRiderLive(false);
           setReport(summary);
           session.current = null;
+          if (riderOnly) setUsbPanel(location.origin === "http://127.0.0.1:3300" && location.hash === "#usb-keys");
           setVR(false);
         },
         trace,
@@ -383,15 +532,17 @@ export default function XRPanel({
         drill,
       );
     } catch (error) {
+      setRiderLive(false);
+      setRiderDemo(false);
       setPhysical(false);
       remaining.current = 0;
       trace(granted ? "failed" : "rejected", false, error);
       const detail =
         error instanceof Error || error instanceof DOMException
           ? error.name + " · " + error.message.slice(0, 180)
-          : "Nieznany błąd";
+          : labels.unknown;
       setDiagnosis(
-        (granted ? "Inicjalizacja sceny" : "Żądanie WebXR") + " · " + detail,
+        (granted ? labels.init : labels.request) + " · " + detail,
       );
       await session.current?.end().catch(() => {});
       releaseEmulator();
@@ -399,6 +550,7 @@ export default function XRPanel({
       setVR(false);
     } finally {
       clearTimeout(waiting);
+      requesting.current = false;
       setPending(false);
     }
   }
@@ -415,6 +567,7 @@ export default function XRPanel({
   useEffect(() => {
     if (
       !trainingOnly ||
+      quest ||
       !checked ||
       !["127.0.0.1", "localhost"].includes(location.hostname)
     )
@@ -443,7 +596,7 @@ export default function XRPanel({
       autoButton.current.click();
     }, 1200);
     return () => window.clearTimeout(timer);
-  }, [trainingOnly, checked, vr, pending, camera, monitorOnly]);
+  }, [trainingOnly, quest, checked, vr, pending, camera, monitorOnly]);
 
   const button = {
     border: "1px solid #477186",
@@ -451,14 +604,130 @@ export default function XRPanel({
     padding: "14px 22px",
     background: "#122a3c",
     color: "#e5f6ff",
-    font: "bold 17px system-ui",
+    fontFamily: "system-ui", fontWeight: "bold", fontSize: 17,
     cursor: "pointer",
   };
+  const needsVR = quest || riderOnly || nativeTest;
+  const blocked = needsVR && !available;
+  const ready = checked && !blocked && !pending && !disconnected;
+  const chooser = !trainingOnly && !nativeTest && !vr;
+  const idlePhysical = chooser && !simulation && !camera;
+  function chooseSimulation(next: boolean) {
+    if (pending || session.current || next === simulation) return;
+    setDirectSight(false);
+    setSimulation(next);
+    setExercise(false);
+    setGuided(false);
+    setRobot("sim");
+    if (!camera) setMessage("");
+    setDiagnosis("");
+    setReport("");
+    setGateStatus("");
+  }
+  const panelButton = { ...button, minWidth: "min(285px, 100%)", borderColor: "#61f1cf" };
+  const stage = vr ? (emulator.current ? "emulator" : "immersive")
+    : !checked ? "checking" : blocked ? "unsupported" : available ? "window" : "pc";
+  const input = bench ? "synthetic" : usbPanel ? "usb"
+    : emulator.current || !(needsVR || available) ? "keyboard" : "touch";
+  const controls = !checked ? "Sprawdzam sterowanie…" : needsVR || available
+    ? "VR · kontrolery Touch" : "PC · klawiatura";
+  const connection = (
+    <div data-xr-state={stage} data-xr-input={checked ? input : undefined}
+      aria-live="polite" style={{
+        maxWidth: 760, margin: "0 auto 12px", padding: "10px 14px",
+        border: "1px solid #26465a", borderRadius: 12, background: "#0a1929",
+      }}>
+      <strong style={{ color: stage === "unsupported" ? "#ffca76" : "#61f1cf" }}>
+        {stage === "checking" || stage === "unsupported" ? support
+          : stage === "window" ? "Okno przeglądarki · VR wyłączone"
+          : stage === "immersive" ? "VR aktywne"
+          : stage === "emulator" ? "PC · emulator Questa"
+          : "PC · klawiatura"}
+      </strong>
+      {checked && input !== "keyboard" && <span> · {input === "usb" ? "Klawiatura PC przez USB"
+        : input === "synthetic" ? "Symulowane Touch" : "Quest · Touch"}</span>}
+      {stage === "window" && input === "touch" && (
+        <div style={{ marginTop: 6 }}>Wskaż przycisk i naciśnij przedni spust. Drążki sterują dopiero w VR.</div>
+      )}
+      {stage === "unsupported" && quest && (
+        <div style={{ marginTop: 8 }}>
+          <button type="button" data-xr-retry="" style={button}
+            onClick={() => retryVR.current()}>Sprawdź WebXR ponownie</button>
+        </div>
+      )}
+    </div>
+  );
+  const lastSession = report && (
+    <details style={{ maxWidth: 760, margin: "16px auto", textAlign: "left",
+      border: "1px solid #26465a", borderRadius: 12, padding: "10px 14px", background: "#0a1929" }}>
+      <summary style={{ cursor: "pointer", color: "#c5daec" }}>
+        {riderOnly ? "Poprzednia sesja Rider-Pi" : "Ostatnia sesja XR"}
+      </summary>
+      <p style={{ margin: "10px 0 0", fontSize: 15, lineHeight: 1.5, overflowWrap: "anywhere" }}>{report}</p>
+    </details>
+  );
+  const card = {
+    flex: "1 1 270px", maxWidth: 350, padding: 14, borderRadius: 16,
+    background: "#0a1929", border: "1px solid #26465a",
+  };
+  const riderButton = (
+    <button
+      data-xr-enter=""
+      data-rider-live=""
+      style={riderOnly || available ? { ...button, borderColor: "#ffca76",
+        background: "#ffca76", color: "#101922", fontSize: 22 } : panelButton}
+      disabled={!ready}
+      title={labels.riderDrive}
+      onPointerDown={(event) => {
+        if (!available) return;
+        entry.current = traceEntry(saveAction, true);
+        entry.current("pointer", event.isTrusted);
+      }}
+      onPointerCancel={(event) => {
+        entry.current?.("cancel", event.isTrusted);
+        entry.current = null;
+      }}
+      onClick={(event) => toggleVR(event, !available, false, false, "live")}
+    >
+      {available || needsVR ? labels.rider : "Rider-Pi · panel sterowania"}
+    </button>
+  );
+  if (riderOnly) return (
+    <section data-rider-quest="" style={{
+      margin: "24px auto", maxWidth: 760, padding: "30px 24px", textAlign: "center",
+      border: "1px solid #477186", borderRadius: 18, background: "#071625",
+      color: "#ebf7ff", font: "18px/1.5 system-ui",
+    }}>
+      <h2 style={{ margin: "0 0 16px" }}>Rider-Pi · robot fizyczny</h2>
+      {connection}
+      <video hidden ref={video} muted playsInline />
+      <canvas hidden ref={canvas} width={width} height={height} />
+      {vr ? (
+        <button style={button} onClick={() => void exitVR()}>Wyjdź z VR</button>
+      ) : riderButton}
+      <p role="status" style={{ color: "#61f1cf" }}>
+        {vr ? <output data-xr-gate="">{gateStatus || "Łączenie z kamerą Ridera…"}</output>
+          : !checked ? support : !available ? (quest ? "Wybudź gogle i sprawdź WebXR." : "Otwórz tę stronę w przeglądarce Questa.")
+          : usbPanel ? "Quest przez USB · sterowanie klawiaturą PC" : "Podgląd po wejściu do VR · limit wejścia 25%"}
+      </p>
+      {diagnosis && <p role="alert" style={{ color: "#ffca76" }}>{diagnosis}</p>}
+      {usbPanel ? (
+        <p>W oknie na PC przytrzymaj spację przez sekundę i puść. Po „Gotowy” użyj jednej strzałki.
+          B lub Esc zatrzymuje jazdę i zamyka sesję.</p>
+      ) : (
+        <p>Puść spusty i wycentruj drążki. Po „Gotowy” użyj gazu i drążka w dowolnej kolejności. Kierunek możesz zmieniać bez puszczania gazu.
+          <br />Prawy spust · gaz　 Lewy · hamulec　 B · STOP　 X · wyjście</p>
+      )}
+      {!vr && lastSession}
+    </section>
+  );
   if (monitorOnly && readAction)
     return <Diagnostics read={readAction} monitor />;
-  return (
+  const panel = (
     <section
+      data-quest-launcher={launcher ? "" : undefined}
       style={{
+        ...(launcher ? { position: "fixed", inset: 0, zIndex: 10000, overflow: "auto", fontSize: 18 } as const : {}),
         background: "#040b14",
         color: "#ebf7ff",
         fontFamily: "system-ui",
@@ -475,18 +744,74 @@ export default function XRPanel({
           marginBottom: 12,
         }}
       >
-        {physical ? words.title : bench ? "Quest USB · natywny WebXR · symulowane Touch" : nativeTest
+        {launcher ? "Venom XR · " + (riderLive ? "Rider-Pi" : camera || physical ? "Loona" : labels.title)
+          : riderLive ? "Rider-Pi · robot fizyczny" : riderDemo ? "Rider-Pi · DemoPi · bez sprzętu" : physical ? words.title : bench ? "Quest USB · natywny WebXR · symulowane Touch" : nativeTest
           ? "Quest · fizyczne kontrolery Touch na wirtualnym torze"
           : vr && followWithTouch.current
             ? "Trwa automatyczna próba 120 s · zostaw gogle na głowie"
             : vr
-              ? "VR • Sterowanie w symulatorze"
+              ? (camera ? "Loona · symulacja z obrazem na żywo" : "VR · symulacja")
               : camera
-                ? "Venom XR · Kamera Loony"
+                ? (simulation ? "Loona · symulacja" : "Loona · robot fizyczny")
                 : exercise
                 ? "Venom XR · Tor treningowy offline"
-                : "Venom XR · Symulator Loony"}
+                : simulation ? "Symulacja · bez ruchu robota" : "Sterowanie robotem"}
       </div>
+      {launcher ? (
+        <div data-xr-state={stage} data-xr-input={checked ? input : undefined} aria-live="polite"
+          style={{ margin: "0 auto 16px", padding: 14, maxWidth: 760,
+            border: "1px solid #26465a", borderRadius: 12, background: "#0a1929",
+            color: blocked || disconnected ? "#ffca76" : "#c5daec" }}>
+          {disconnected ? labels.offline : vr ? labels.active : !checked ? labels.checking
+            : !window.isSecureContext ? labels.insecure : blocked ? labels.unsupported : labels.ready}
+          {!vr && checked && blocked && !disconnected && (
+            <div style={{ marginTop: 10 }}>
+              <button type="button" data-xr-retry="" style={button}
+                onClick={() => retryVR.current()}>{labels.retry}</button>
+            </div>
+          )}
+        </div>
+      ) : connection}
+      {chooser && !launcher && (
+        <div role="group" aria-label="Tryb sterowania" style={{
+          maxWidth: 760, margin: "0 auto 18px", background: "#0a1929", padding: 14,
+          border: "1px solid #26465a", borderRadius: 16,
+        }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {[false, true].map(option => (
+              <button key={String(option)} type="button" data-xr-mode={option ? "simulation" : "physical"}
+                aria-pressed={option === simulation} disabled={pending}
+                onClick={() => chooseSimulation(option)}
+                style={{ ...button, flex: "1 1 190px", padding: "11px 16px",
+                  background: option === simulation ? "#134140" : "#081422",
+                  borderColor: option === simulation ? "#61f1cf" : "#284659" }}>
+                {option ? "Symulacja" : "Robot fizyczny"}
+              </button>
+            ))}
+          </div>
+          {checked && !needsVR && !available && !simulation && (
+            <div style={{ marginTop: 12 }}>
+              <label>Podczas jazdy patrzę na{" "}
+                <select data-xr-sight="" disabled={pending} value={directSight ? "direct" : "camera"}
+                  style={{ ...button, padding: "7px 12px", fontSize: 16 }}
+                  onChange={event => setDirectSight(event.target.value === "direct")}>
+                  <option value="camera">obraz z kamery</option>
+                  <option value="direct">robota bezpośrednio</option>
+                </select>
+              </label>
+              <div style={{ marginTop: 6, color: "#c5daec" }}>
+                {directSight ? "Obserwuj robota przez cały czas. Zanik obrazu nie zatrzyma jazdy."
+                  : "Utrata obrazu podczas jazdy zatrzyma robota."}
+              </div>
+            </div>
+          )}
+          <p style={{ margin: "12px 0 0", color: "#c5daec" }}>
+            {simulation ? (camera ? "Kamera Loony na żywo. Sterowanie działa w symulacji." : "Wybierz ćwiczenie. Napęd robota pozostanie wyłączony.")
+              : camera ? "Loona · podgląd kamery. Po połączeniu wybierz sterowanie poniżej."
+              : "Wybierz robota. Po „Gotowy” użyj gazu i kierunku w dowolnej kolejności, aby ruszyć."}
+          </p>
+        </div>
+      )}
       {exercise && !camera && !vr && !nativeTest && (
         <div
           data-xr-exercise=""
@@ -548,18 +873,36 @@ export default function XRPanel({
           flexWrap: "wrap",
         }}
       >
-        {checked && !nativeTest && !vr && !camera && (
+        {idlePhysical && !bench && (
+          <>
+            <div style={card}>
+              <div style={{ marginBottom: 10, color: "#c5daec" }}>{launcher ? "Quest · Touch" : controls}</div>
+              {riderButton}
+              <div style={{ marginTop: 10 }}>{labels.riderHint}</div>
+            </div>
+            <div style={card}>
+              <div style={{ marginBottom: 10, color: "#c5daec" }}>{launcher ? "Quest · Touch" : controls}</div>
+              <button style={launcher ? { ...panelButton, fontSize: 22 } : panelButton} data-loona-preview="" disabled={!ready} onClick={toggleCamera}>
+                {launcher ? labels.loona : "Loona · panel sterowania"}
+              </button>
+              <div style={{ marginTop: 10 }}>{launcher ? labels.loonaHint
+                : <>Otwiera pilota i podgląd. Następnie wybierz {available || needsVR ? "„Steruj Looną w VR”" : "„Steruj Looną z PC”"}</>}</div>
+            </div>
+          </>
+        )}
+        {checked && simulation && !trainingOnly && !nativeTest && !vr && !camera && !guided && (
           <button
             data-xr-enter=""
-            ref={autoButton}
+            data-rider-demo=""
             style={{ ...button, borderColor: "#61f1cf" }}
-            disabled={pending}
-            onClick={(event) => toggleVR(event, true, true)}
+            disabled={!ready}
+            title="W panelu Rider wybierz symulowane DemoPi. Bez połączenia z robotem."
+            onClick={(event) => toggleVR(event, !available, false, false, "demo")}
           >
-            Autotest offline
+            Rider-Pi · DemoPi {available || needsVR ? "w VR" : "w emulatorze"}
           </button>
         )}
-        {checked && !vr && camera && !exercise && !guided && !trainingOnly && !nativeTest && !bench && (
+        {checked && !simulation && !vr && camera && !exercise && !guided && !trainingOnly && !nativeTest && !bench && (
           <button
             type="button"
             data-xr-enter=""
@@ -569,24 +912,20 @@ export default function XRPanel({
               background: connected ? "#ffca76" : "#253748",
               color: connected ? "#141f2b" : "#aabbcb",
             }}
-            disabled={pending || !connected}
+            disabled={!ready || !connected}
             onClick={(event) => toggleVR(event, !available, false, true)}
           >
-            {connected ? (available ? words.vr : words.pc) : cameraState === "preview" ? words.noPeer : words.wait}
+            {connected ? (available || needsVR ? words.vr : words.pc) : cameraState === "preview" ? words.noPeer : words.wait}
           </button>
         )}
-        {checked && !physical && !vr && (exercise || camera) && (
-          <label data-xr-exercise="" style={{ alignSelf: "center" }}>
-            <input
-              type="checkbox"
-              checked={guided}
-              disabled={pending || nativeTest}
-              onChange={(event) => setGuided(event.target.checked)}
-            />{" "}
-            Test Touch na HUD
-          </label>
+        {checked && simulation && !vr && (exercise || camera) && (
+          <button data-xr-exercise="" aria-pressed={guided} disabled={pending || nativeTest}
+            style={{ ...button, borderColor: guided ? "#61f1cf" : "#477186" }}
+            onClick={() => setGuided(!guided)}>
+            Test Touch na HUD · {guided ? "włączony" : "wyłączony"}
+          </button>
         )}
-        {checked && !nativeTest && !available && !vr && (
+        {checked && !quest && simulation && !nativeTest && !available && !vr && (
           <button
             data-xr-enter=""
             style={{
@@ -602,20 +941,12 @@ export default function XRPanel({
             <span>Uruchom emulator Quest 3</span>
           </button>
         )}
-        {checked && !physical && !trainingOnly && (!available || !camera) && !vr && (
-          <label
-            data-xr-exercise=""
-            style={{ alignSelf: "center", cursor: "pointer" }}
-          >
-            <input
-              type="checkbox"
-              checked={exercise}
-              disabled={pending}
-              onChange={(event) => setExercise(event.target.checked)}
-            />{" "}
-            {available ? "Tor treningowy" : "Test zabezpieczeń"} ·{" "}
-            {camera ? "kamera Loony · API demo" : "offline"}
-          </label>
+        {checked && simulation && !trainingOnly && (!available || !camera) && !vr && (
+          <button data-xr-exercise="" aria-pressed={exercise} disabled={pending}
+            style={{ ...button, borderColor: exercise ? "#61f1cf" : "#477186" }}
+            onClick={() => { setExercise(!exercise); setGuided(false); }}>
+            {camera ? "Test zabezpieczeń z obrazem Loony" : "Tor treningowy offline"} · {exercise ? "włączony" : "wyłączony"}
+          </button>
         )}
         {vr &&
           emulator.current &&
@@ -662,7 +993,7 @@ export default function XRPanel({
                     <p>Po teście pojawi się „Wejdź do VR”.</p>
                     <button
                       style={button}
-                      onClick={() => void session.current?.end()}
+                      onClick={() => void exitVR()}
                     >
                       Zakończ wcześniej
                     </button>
@@ -702,8 +1033,22 @@ export default function XRPanel({
                       </div>
                     ) : (
                       <strong style={{ color: "#61f1cf" }}>
-                        {physical ? words.title : "Quest 3 · bez jazdy"}
+                        {riderLive ? "Rider-Pi · robot fizyczny" : riderDemo ? "Rider-Pi · DemoPi" : physical ? words.title : "Quest 3 · bez jazdy"}
                       </strong>
+                    )}
+                    {riderLive && (
+                      <>
+                        <strong data-rider-state={riderPanel?.state ?? "waiting"}>
+                          {riderPanel?.state === "armed" ? "Napęd aktywny · limit 25%" :
+                            riderPanel?.state === "arming" ? "Czekam na Pi…" :
+                            riderPanel?.state === "closed" ? "Sesja zakończona" : "Gaz + kierunek · limit 25%"}
+                        </strong>
+                        <button
+                          data-rider-stop=""
+                          style={{ ...button, padding: "6px 18px", background: "#ae1b34", color: "white" }}
+                          onClick={() => riderPanel?.stop()}
+                        >STOP · B</button>
+                      </>
                     )}
                     {sample && (
                       <div
@@ -716,18 +1061,18 @@ export default function XRPanel({
                     {(exercise || gateStatus) && (
                       <div style={{ flexBasis: "100%", textAlign: "center" }}>
                         <strong style={{ color: "#ffca76" }}>
-                          {offline
+                          {directSight && (riderLive || physical) ? "Widok bezpośredni" : riderLive ? "Kamera Rider-Pi" : riderDemo ? "Obraz DemoPi" : offline
                             ? "Tor WebRTC offline · nadzór serwera"
                             : "Kamera Loony"}{" "}
                           · <output data-xr-gate="">{gateStatus}</output>
-                          {offline && <span data-xr-stats=""> · {stats}</span>}
+                          {(offline || riderDemo || riderLive) && <span data-xr-stats=""> · {stats}</span>}
                         </strong>
                         <div>
-                          U gaz · Q hamulec · B stop · {physical ? "M wycentruj · Esc wyjdź" : "Przytrzymaj 1 zamrożenie obrazu / 2 brak prawego Touch / 3 utrata łącza"}
+                          U gaz · Q hamulec · B stop · {riderLive ? "W/S jazda · A/D łuk · ←/→ obrót" : physical ? "M wycentruj · Esc wyjdź" : "Przytrzymaj 1 zamrożenie obrazu / 2 brak prawego Touch / 3 utrata łącza"}
                         </div>
                       </div>
                     )}
-                    {padProfile && padProfile !== "sim" ? (
+                    {riderLive ? null : padProfile && padProfile !== "sim" ? (
                       <span>
                         {physical
                           ? "W/S jazda · A/D łuk · ←/→ obrót · ↑/↓ kamera także w ruchu"
@@ -743,7 +1088,7 @@ export default function XRPanel({
                     {readAction && <Diagnostics read={readAction} overlay />}
                     <button
                       style={{ ...button, padding: "6px 12px" }}
-                      onClick={() => void session.current?.end()}
+                      onClick={() => void exitVR()}
                     >
                       Wyjdź · Esc
                     </button>
@@ -753,14 +1098,8 @@ export default function XRPanel({
             </>,
             document.body,
           )}
-        {!trainingOnly && (
-          <button
-            style={button}
-            disabled={pending || ((exercise || vr) && !camera)}
-            onClick={toggleCamera}
-          >
-            {camera ? "Zamknij podgląd" : "Włącz kamerę Loony"}
-          </button>
+        {!trainingOnly && !vr && camera && (
+          <button style={button} disabled={pending} onClick={toggleCamera}>{launcher ? labels.back : "Zamknij podgląd"}</button>
         )}
         <button
           style={{
@@ -771,7 +1110,7 @@ export default function XRPanel({
             background: available ? "#61f1cf" : "#253748",
             color: available ? "#061c21" : "#aabbcb",
           }}
-          hidden={camera && !available && !vr}
+          hidden={!vr && (!simulation || !available)}
           ref={benchButton}
           disabled={!available || pending}
           onPointerDown={(e) => {
@@ -788,18 +1127,30 @@ export default function XRPanel({
           onClick={(event) => toggleVR(event)}
         >
           {camera && !vr && available && <span>Symulacja · </span>}
-          <span>{vr ? "Wyjdź z VR" : bench ? "WebXR · symulowane Touch (F8)" : "Wejdź do VR"}</span>
+          <span>{vr ? labels.exit : bench ? "WebXR · symulowane Touch (F8)" : "Wejdź do VR"}</span>
         </button>
       </div>
+      {checked && !quest && simulation && !nativeTest && !vr && !camera && (
+        <div data-xr-tools="" role="group" aria-label="Narzędzia deweloperskie" style={{
+          maxWidth: 760, margin: "16px auto", display: "flex", flexWrap: "wrap",
+          alignItems: "center", justifyContent: "center", gap: 12, padding: 12,
+          background: "#0a1929", border: "1px solid #26465a", borderRadius: 12,
+        }}>
+          <span style={{ color: "#c5daec" }}>Narzędzia deweloperskie · dane testowe</span>
+          <button data-xr-enter="" ref={autoButton} style={{ ...button, padding: "8px 14px" }}
+            disabled={pending} onClick={(event) => toggleVR(event, true, true)}>
+            Autotest offline
+          </button>
+        </div>
+      )}
       {diagnosis && !(physical && vr) && (
         <p role="alert" style={{ color: "#ffca76" }}>
           {diagnosis}
         </p>
       )}
-      {report && (
-        <p style={{ color: "#61f1cf" }}>Ostatnia sesja VR · {report}</p>
-      )}
-      {!vr && readAction && <Diagnostics read={readAction} />}
+      {launcher && !vr && <p style={{ marginTop: 16, color: "#c5daec" }}>{labels.map}</p>}
+      {!launcher && lastSession}
+      {!launcher && !vr && readAction && <Diagnostics read={readAction} />}
       <p
         role="status"
         style={{
@@ -808,15 +1159,16 @@ export default function XRPanel({
           color: message ? "#ffd291" : "#aac4d7",
         }}
       >
-        {physical && vr ? gateStatus || words.waitPilot : message ||
-          (camera && !vr && !exercise && !guided ? words.hint : "") ||
-          (available && !vr
+        {riderLive && vr && available ? <output data-xr-gate="">{gateStatus}</output> : physical && vr ? gateStatus || words.waitPilot : message ||
+          (launcher ? "" : !simulation && camera && !vr && !exercise && !guided ? words.hint : "") ||
+          (idlePhysical || launcher ? "" : available && !vr && simulation
             ? "Wskaż „Wejdź do VR” i naciśnij przedni spust palcem wskazującym."
             : support)}
       </p>
       <div
         style={{
           position: "relative",
+          display: idlePhysical ? "none" : "block",
           margin: "auto",
           maxWidth: "min(1180px, max(320px, calc((100dvh - 245px) * 1.54)))",
         }}
@@ -842,22 +1194,24 @@ export default function XRPanel({
           height={height}
           style={{ display: "block", width: "100%", position: "relative" }}
           aria-label={
-            physical ? words.title : camera && !vr ? "Kamera Loony" : exercise && !camera
+            riderLive ? "Rider-Pi · kamera na żywo" : riderDemo ? "Rider-Pi · symulacja DemoPi" : physical ? words.title : camera && !vr ? "Kamera Loony" : exercise && !camera
               ? "Symulator offline · " + profiles[robot].name
               : "Kamera Loony i symulator. Kontrolery nie poruszają robotem."
           }
         />
       </div>
-      <p style={{ margin: "14px auto", fontSize: 16 }}>
-        {physical || (camera && !vr && !exercise && !guided) ? words.map : bench ? "Próba USB na torze treningowym. Wejście obu kontrolerów jest generowane automatycznie." : nativeTest
-          ? "X/Y trzymaj w lewej dłoni, A/B w prawej. Wybierz „Wejdź do VR”. Po sygnale gotowości trzymaj prawy spust wskazującym palcem. Kciukami wychyl lewy drążek do przodu, prawy w bok. Lewy spust wciśnij dopiero na polecenie hamowania."
+      <p hidden={idlePhysical || launcher} style={{ margin: "14px auto", fontSize: 16 }}>
+        {riderLive && available ? "Prawy spust + drążek uruchamia jazdę · lewy hamulec · B STOP · X wyjście" : riderLive ? "U gaz · Q hamulec · B STOP · Esc wyjście" : riderDemo ? "Prawy spust gaz · lewy hamulec · lewy drążek jazda i łuki · prawy obrót · B STOP · X wyjście" : physical || (!simulation && camera && !vr && !exercise && !guided) ? words.map : bench ? "Próba USB na torze treningowym. Wejście obu kontrolerów jest generowane automatycznie." : nativeTest
+          ? "X/Y trzymaj w lewej dłoni, A/B w prawej. Wybierz „Wejdź do VR”. Po sygnale gotowości przytrzymaj jednocześnie prawy spust i oba drążki (lewy do przodu, prawy w bok). Lewy spust wciśnij dopiero na polecenie hamowania."
           : exercise && !camera
             ? "Na postoju kliknij lewy drążek (C), wybierz profil w bok i kliknij ponownie. Lewy spust hamuje, prawy dodaje gazu. B stop · X wyjście."
             : available
               ? "W VR podnieś kontrolery, aby zobaczyć podpowiedzi. W oknie przeglądarki drążki przewijają stronę."
-              : "Na PC włącz kamerę, a potem uruchom emulator Quest 3."}{" "}
-        {!physical && (vr || !camera || exercise || guided) && "Sterowanie działa tylko w symulacji."}
+              : needsVR ? support : "Na PC uruchom emulator Quest 3 i użyj klawiatury."}{" "}
+        {simulation && !riderLive && !physical && (vr || !camera || exercise || guided) && "Sterowanie działa tylko w symulacji."}
       </p>
     </section>
   );
+  // Keep the library view outside the host navigation and its scroll container.
+  return launcher ? createPortal(panel, document.body) : panel;
 }

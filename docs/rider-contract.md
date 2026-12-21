@@ -1,33 +1,102 @@
-# Rider-Pi w XR — próba lokalna 3K / 4A
+# Rider-Pi w Venom XR · 8A–8K
 
-Punktem odniesienia jest moduł `venom-module-rider` w rewizji `41efc31d`.
-Profil testowy odpowiada `DemoPi(simulate=True)`. W tym wariancie
-`control_modes.in_place_turn_version` wynosi 1. Panel i serwis sprawdzają tę
-funkcję osobno. Samo wykrycie modułu Rider nie potwierdza jej na urządzeniu.
+## Dwa sposoby ćwiczenia
 
-## Od drążka do panelu
+- W `/xr?training=1` wybierz profil Rider-Pi. Tor WebRTC pokazuje przykładowe żądania w pamięci. Nie wymaga modułu Rider.
+- W zwykłej zakładce `/xr` wybierz **Symulacja → Rider-Pi · DemoPi**. Użyj izolowanej instancji z aktywnym modułem Rider i wybraną wbudowaną symulacją. Pozostaw symulator rozbrojony. Zamknij inne podglądy. XR sprawdza konfigurację, otwiera obraz PNG z DemoPi i uruchamia sterowanie ręczne w symulacji. Nie przełącza urządzenia. Jeśli wybrano sprzęt, kończy po lokalnym odczycie konfiguracji.
+- Do samodzielnych testów bez dotykania konfiguracji stosu użyj polecenia z sekcji 8F. Nie przełączaj pracującego panelu fizycznego na demo na potrzeby testu.
 
-| Wejście XR | Intencja panelu | Ograniczenia |
+## 8A–8C · sterowanie
+
+| Funkcja | Touch | Klawiatura |
 | --- | --- | --- |
-| Jazda w przód lub w tył | `move`, `hold`, `forward` lub `backward` | Kierunek wybiera profil. Wartości napędu i rampy określa Rider. |
-| Obrót w miejscu | `move`, `hold`, `left` lub `right`, `turn_mode=in_place` | Wymaga wersji 1. Bez niej próba zwraca `in_place_turn_unsupported`. |
-| Łuk lub głowa | Brak | Kontrakt obsługuje jeden kierunek. Zwykłe `left` i `right` mają osobne ustawienia. Wysokość i balans dotyczą korpusu. |
-| Postój | Brak nowej intencji | Próbka nie utrzymuje poprzedniego gestu. |
-| Jawny STOP | `action=stop` | Przykład globalnego STOP w danych testowych. W DemoPi STOP rozbraja i zmienia generację. |
+| Gaz proporcjonalny | Prawy spust | U, z Shift mniejsze wychylenia |
+| Jazda i cofanie | Gaz i lewy drążek pionowo | U + W lub S |
+| Łuki w obu kierunkach | Gaz i lewy drążek po przekątnej | Dodaj A lub D |
+| Obrót w miejscu | Wycentruj lewy drążek, użyj gazu i prawego drążka w bok | U + ← lub → |
+| Hamowanie | Lewy spust | Q |
+| Zatrzymanie i rozbrojenie | B | B |
+| Zakończenie | X | X lub Esc |
 
-W panelu `web-next/lib/hold-controller.ts` rozróżnia `pulse`, `hold` i `release`.
-Zakończenie zwykłego przytrzymania wymaga `release` przypisanego do gestu.
-Jest to inna operacja niż globalny STOP lub zakończenie pętli z kamerą.
-XR prezentuje niezależne przykłady, bez zarządzania sesją lub odnawiania gestu.
+Po wejściu do sterowania puść wszystko, wycentruj drążki i zaczekaj na „Gotowy”. Gaz i kierunek możesz włączyć w dowolnej kolejności. Jeśli puścisz sam gaz, możesz zostawić drążek wychylony i ponownie dodać gazu. Kierunek możesz też zmieniać bez puszczania gazu. Jazda ma pierwszeństwo przed obrotem. Aby przejść do obrotu, wycentruj lewy drążek i wychyl prawy w bok.
 
-## Granica integracji
+Po hamowaniu, użyciu B lub utracie sterowania puść wszystkie przyciski i spusty, wycentruj drążki i zaczekaj na „Gotowy”. Po B lub awarii transportu zacznij nową sesję. Pion prawego drążka pozostaje wolny. Interfejs Pi nie udostępnia osobnego pochylenia kamery. Wysokość i balans dotyczą korpusu.
 
-- `web-next/lib/use-rider.ts` mapuje `MovementIntent` na `action=move`, `device_settings=true` i pola intencji. Panel używa `POST /api/v1/rider/control`. XR tworzy w pamięci wyłącznie część domenową przykładowego żądania.
-- `venom_module_rider/api/routes.py` oraz `api/schemas.py` sprawdzają kształt żądania. `service.py` weryfikuje obsługę obrotu. Przykład odpowiedzi używa pól `confirmed`, `pending` i `ack` z `venom_module_rider/demo.py`. Status `executed` dotyczy wyłącznie zaślepki, z `physical_completion=not_applicable`.
-- XR nie pobiera sesji, nie wybiera urządzenia w module Rider, nie uzbraja, nie otwiera kamery i nie wysyła żądań. Nie tworzy generacji, numerów sekwencji, czasu, TTL ani rewizji ustawień. W prawdziwym panelu powiązanie tych pól z aktualną sesją, właścicielem i zgodą operatora należy do istniejącego mechanizmu sterowania.
-- Obraz panelu Rider korzysta z `/api/v1/rider/camera/{źródło}` lub MJPEG `/api/v1/rider/camera/stream/{źródło}`. Osobna próba 4B wymaga uzgodnienia źródła obrazu i urządzenia. Zmiana urządzenia w panelu może zatrzymać poprzednią sesję. Nie powinna następować automatycznie przy wyborze profilu XR.
+## 8D–8E · przepływ i diagnostyka
 
-## Sprawdzenie
+1. XR odczytuje `GET /api/v1/rider/config`. Wymaga trybu demo i `demo_guard_version=1`. Każde następne żądanie zawiera zgodne `X-Rider-Session` i `X-Rider-Demo-Session`. Serwer wiąże operację z lokalnym symulatorem. Zmiana urządzenia unieważnia sesję.
+2. Stan sterowania musi potwierdzić wersję 1 funkcji `analog_hold_version`, `in_place_turn_version` i obsługę panelu. XR korzysta z zegara serwera, rewizji ustawień, generacji, właściciela, sekwencji i czasu ważności polecenia. Nie przejmuje zajętego panelu.
+3. Rider udostępnia syntetyczny obraz `/camera/raw` z wartościami symulacji. Liczą się zdekodowane klatki z rosnącym identyfikatorem i aktualnym znacznikiem czasu. Obraz starszy niż 300 ms nie podtrzymuje ruchu. Liczniki treningowe oddzielają symulację od kamery fizycznej.
+4. `POST /api/v1/rider/control` przyjmuje ręczny `move` w trybie `hold` z `device_settings=true` i `analog={vx,yaw}` w zakresie od −1 do 1. Dodatnie wartości oznaczają przód oraz skręt w prawo. Dla obrotu z zerowym vx obowiązuje `turn_mode=in_place`. Rider stosuje ustawienia kierunkowe, w tym minima. Procenty HUD to żądanie operatora. Licznik potwierdzeń PC obejmuje też odnowienia. ACK symulatora ma `physical_completion=not_applicable`.
+5. Zwolnienie gazu lub hamulec wysyła `release` przypisane do gestu. Wznowienie wymaga świeżego wejścia. Brak kolejnych próbek nie odnawia polecenia. B, koniec sesji i błąd transportu wywołują STOP. Gdy łącze jest niedostępne, znaczenie ma lokalne wygasanie na Pi. XR zamyka tylko podgląd, który sam włączył.
 
-W katalogu XR uruchom `node --experimental-strip-types --test tests/web/rider-fixture.test.ts`.
-Przy sąsiednim repozytorium Rider test pobiera listę kierunków z jego `web-next/lib/model.ts`, odczytuje odpowiedzi funkcjami `commandAccepted` i `data` oraz przekazuje cztery przykłady ruchu oraz STOP do oryginalnego modelu Pydantic `Command`. W samodzielnym checkout XR ten test integracyjny jest pomijany. Sprawdza zgodność pól, bez wywoływania serwisu i bez sprawdzania uprawnień sprzętowych.
+## 8F · powtarzalny test bez urządzeń
+
+Z katalogu modułu XR w drzewie Venoma z sąsiednim modułem Rider, środowiskiem `../../.venv`, zależnościami XR i Chromium uruchom
+
+```sh
+node_modules/.bin/tsc -p tsconfig.json
+node --experimental-strip-types --test tests/web/*.test.*
+node tests/web/rider-quest.mjs
+```
+
+Ostatni test uruchamia `tests/xr_demo_server.py` z repozytorium Rider na losowym porcie pętli lokalnej. Serwer ma wyłącznie wbudowane DemoPi. Chromium z IWER ładuje panel XR. Test weryfikuje potwierdzenia, jazdę, łuki, obroty, mniejszy gaz, hamowanie, utratę ostrości okna, zamrożenie obrazu, utratę Touch i łącza, zerwanie odczytu klatki oraz przerwanie odnowienia ruchu. Sprawdza też końcowy STOP i zamknięcie podglądu.
+
+Polecenie `node tests/web/rider-device-mock.mjs` sprawdza widok sprzętowy na symulowanych odpowiedziach HTTP. Test przechwytuje wszystkie żądania, sprawdza uzbrojenie pierwszym gestem jazdy, cztery kierunki, hamulec i STOP po zamrożeniu obrazu. Flaga `--direct` sprawdza przerwę w obrazie podczas skrętu, hamulec, zmianę kierunku oraz powrót obrazu. Flaga `--delay-arm` sprawdza puszczenie gazu przed odpowiedzią Pi.
+
+Dodatkowo można odtworzyć polecenia z tej samej próby przez lokalny moduł wykonawczy Pi z `FakeAdapter`. Wskaż lokalne repozytorium Pi z jego własnym środowiskiem testowym. Wykonawca korzysta z osobnego zegara, generacji i rewizji ustawień. Test sprawdza znaki obu osi wszystkich ośmiu manewrów oraz zatrzymania. Nie korzysta z urządzenia ani magistrali.
+
+```sh
+PI=/home/ubuntu/riderpi
+PYTHONPATH="$PI:$PI/tests" RIDER_TEST_ISOLATED=1 ENV_FILE=/dev/null \
+  "$PI/.venv/bin/python" -m pytest -c /dev/null --noconftest -p no:cacheprovider -q -s tests/course_8f.py
+```
+
+## 8G–8I · sesja sprzętowa na PC
+
+1. W panelu Rider wybierz urządzenie fizyczne, zakończ poprzednie sterowanie i sprawdź stan napędu. W zwykłej zakładce XR wybierz **Rider-Pi · panel sterowania**. XR wymaga identyfikatora `rider-pi`, trybu `device` i `device_guard_version=1`. Odczyty i polecenia po pobraniu konfiguracji używają pary nagłówków `X-Rider-Session` i `X-Rider-Device-Session`. Serwer odrzuca zmianę celu podczas sesji.
+2. Podgląd korzysta z JPEG z Pi. Przy rozruchu oczekuje do 5 s na pierwszą klatkę przy HTTP 503. Po wyłączeniu usługi stary znacznik obrazu może pozostać w statusie. Klient potwierdza wówczas wyłączenie procesu i czeka na aktualny obraz. Kontroluje źródło, sesję, kolejność i wiek, wliczając czas pobierania i dekodowania. Powtórzenie klatki nie odnawia jej ważności. Przed pierwszym żądaniem uzbrojenia klient odrzuca spóźniony JPEG i czeka do 5 s na nowszy obraz z tego samego źródła. W goglach i przy obserwacji przez kamerę podczas jazdy obowiązuje limit wieku obrazu 300 ms. Po potwierdzonym zwolnieniu jazdy krótki zastój nie zamyka panelu. Na PC operator widzący robota może przed sesją wybrać obserwację bezpośrednią. Po pierwszej klatce kamera może odnawiać podgląd niezależnie od sterowania. Zmiana źródła, utrata sterowania lub błędne potwierdzenie nadal przerywają sesję.
+3. Na wolnej płaskiej podłodze, z odłączonym lub zabezpieczonym kablem i możliwością natychmiastowego zatrzymania, puść klawisze i zaczekaj na „Gotowy”. Naciśnij U i klawisz kierunku w dowolnej kolejności. Pierwszy taki gest wysyła żądanie uzbrojenia. Po potwierdzeniu Pi klient wysyła ruch wyłącznie na podstawie bieżącego wejścia operatora. Puszczenie gazu podczas oczekiwania anuluje ruch. Limit 25% obejmuje osie wejściowe, a Pi stosuje własne profile prędkości. Q lub puszczenie U hamuje z rampą. B wysyła STOP i kończy sterowanie. Nie ma automatycznego wznowienia gestów.
+4. HUD oddziela polecenie operatora od odpowiedzi Pi. „Czekam na potwierdzenie Pi” oznacza brak potwierdzenia bieżącego gestu. „Pi potwierdził polecenie” oznacza otrzymanie co najmniej jednego poprawnego ACK od początku gestu. Po zwolnieniu sterowania poprzedni ACK traci ważność dla kolejnego gestu.
+5. Porównaj liczbę potwierdzeń `riderHolds` w telemetrii z `safety.recent_acks` na Pi. Licznik obejmuje odnowienia. Po zakończeniu sprawdź `DISARMED`, `sdk_output.stopped` i zerowe kroki. Rzeczywisty ruch i zatrzymanie potwierdza operator. Zaniki łączności wymuszaj w izolowanym DemoPi.
+
+## 8I.1 · jak sprawdzić, dokąd dotarło polecenie
+
+1. W diagnostyce wejścia sprawdź czas, urządzenie i wejście w sesję. Sam status `ready` oznacza gotowość przeglądarki do WebXR. W sesji sprawdź przyrost klatek i próbki obu Touch.
+2. W zapisie XR porównaj `riderAck.panel` z pierwszymi ośmioma znakami `panel_id` w `safety.recent_acks` na Pi w tym samym czasie. Globalny STOP może nie mieć identyfikatora panelu. Historia Pi jest ograniczona, więc sprawdzaj ją podczas próby.
+3. `riderAck` zawiera stan, błąd i liczniki potwierdzeń `arm`, `hold` według kierunku, `release` i `stop`. Liczba odnowień zależy od długości gestu. Gdy brakuje potwierdzeń, porównaj żądania POST w Venomie i na Pi oraz stan właściciela. Nie ponawiaj ruchu w celu odzyskania brakującego potwierdzenia.
+4. Po zamknięciu sprawdź końcowy zapis sesji, rozbrojenie i zerowe kroki po stronie Pi. Rzeczywisty przejazd i postój potwierdza obserwator.
+
+Pole `riderVideo` rozdziela klatki zdekodowane z Pi (`decoded`), odświeżenia widocznej sceny z pozycją gogli (`ticks`) i różne klatki przekazane do renderowania w scenie (`shown`). Gdy kamera dostarcza obraz, a Quest przestaje odświeżać scenę, panel zgłasza przerwę WebXR. Same liczniki obrazu nie potwierdzają ruchu robota.
+
+## 8J–8K · fizyczny Quest i płynność sterowania
+
+Przed próbą zapewnij obserwatora z możliwością zatrzymania robota, wolną i płaską podłogę z dala od krawędzi oraz zabezpieczony lub odłączony kabel. Wybierz urządzenie jak w 8G. W goglach otwórz **/xr → Rider-Pi · wejdź do VR**. Przy płynnym obrazie i widocznych obu Touch puść wszystkie przyciski i wycentruj drążki. Po „Gotowy” możesz najpierw wychylić drążek albo najpierw wcisnąć prawy spust. Pierwszy gest włącza sterowanie tak jak na PC. Chwyty nie są wymagane.
+
+Użyj mapy z 8A–8C. Limit 25% dotyczy osi wejściowych. Klient wysyła aktualne wychylenia zgodnie z interwałem Pi (150 ms w profilu testowym). Przerwa w sterowaniu podczas ruchu od 200 ms lub wygaśnięcie obrazu po 300 ms powoduje zatrzymanie. Pi osobno nadzoruje ważność ruchu (500 ms w profilu testowym). Utrata widoczności sesji VR podczas jazdy lub uzbrajania kończy sterowanie. Po B lub takiej przerwie puść wszystko, wycentruj drążki, wyjdź przez X i zacznij od podglądu.
+
+Test `node tests/web/rider-device-mock.mjs --touch` przechodzi przez ścieżkę VR z emulowanymi Touch i przechwyconym HTTP. Wariant bez flagi ćwiczy klawiaturę. Zamrożenie obrazu testuj tylko w symulacji.
+
+## Automatyczna próba USB z rzeczywistym obrazem
+
+W katalogu modułu XR ustaw `ADB` i `ANDROID_SERIAL` dla podłączonego Quest 3. Wybierz Rider-Pi w Venomie. Zamknij inne podglądy, pozostaw robota rozbrojonego i gogle w czuwaniu. Uruchom `node tests/web/rider-usb.mjs --camera-only --wake --relay`. Wariant PC to `node tests/web/rider-usb.mjs --camera-only --pc`. Próba wymaga lokalnych zależności frontendowych. W WSL z Windows ADB potrzebny jest również `node.exe` na PATH.
+
+Opcja `--relay` zajmuje na czas próby istniejące przekierowanie USB 3300 → 3300. Nie używaj równocześnie panelu w goglach. Skrypt przywraca przekierowanie, zamyka własną kartę oraz kamerę. Wariant `--wake` wysyła zwykłe wybudzenie. Guardian może zatrzymać próbę.
+
+Na sprzęcie pracują sesja WebXR oraz kamera. Oba Touch są generowane w osobnej stronie testowej. Polecenia i ich potwierdzenia pozostają w lokalnej symulacji. Stan Pi i licznik poleceń są odczytywane przed próbą i po niej. Nie interpretuj licznika `mock.hold` jako przebiegu jazdy fizycznej.
+
+## Obserwacja jazdy operatora
+
+Przed otwarciem zwykłej sesji Quest w Venomie uruchom z katalogu modułu `../../.venv/bin/python scripts/rider_observe.py --seconds 90` (HTTPX, NumPy, OpenCV). Obserwator korzysta wyłącznie z GET i lokalnego dziennika XR. Nie uruchamia kamery ani napędu. Nie zapisuje obrazów. Porównuje świeże klatki z tej samej kamery, pomija powtórki i szuka przesunięcia cech w różnych częściach obrazu.
+
+Kod wyjścia 0 oznacza zbieżność danych XR, nowego potwierdzenia Pi z niezerowym wyjściem SDK i co najmniej dwóch przesunięć obrazu w oknie ±450 ms względem odczytu potwierdzenia oraz końcowy STOP i rozbrojenie. Kod 2 oznacza brak pełnej korelacji. Ruch kamery lub otoczenia może zmienić obraz bez jazdy. Wynik nie wyznacza drogi ani fizycznego kierunku skrętu. Ruch na podłodze ocenia obserwator.
+
+## Lista kontroli sprzętu
+
+- **8G** Wdrożyć zgodną wersję najpierw na Pi, potem w module Rider i XR. Na postoju odczytać identyfikację urządzenia, tryb, baterię, stan operatora, ustawienia kierunków, czasy i wersje funkcji. Zachować blokadę poleceń analogowych dla starszego Pi.
+- **8H** Dodać osobny podgląd rzeczywistej kamery Rider. Sprawdzić format, wiek i ciągłość klatek, opóźnienie i ponowne otwarcie bez ruchu.
+- **8I** Podłączyć fizyczne sterowanie przez istniejącego właściciela panelu Rider. Zostawić tryb DemoPi odizolowany. Na wolnej podłodze sprawdzić minimalny gaz, hamowanie, kierunki, obrót i zachowanie po zaniku sygnału. Porównać efekt z zapisem po stronie Pi.
+- **8J** Powtórzyć na fizycznym Queście z oboma Touch i obserwatorem. Sprawdzić też wyjście i wznowienie bez samoczynnego ruchu.
+- **8K** Porównać zmienny gaz, łuki, hamowanie i odpowiedzi Pi z obserwacją toru jazdy.
+
+Obecny przycisk DemoPi nie uruchamia jazdy sprzętowej. Próby offline nie potwierdzają fizycznego kierunku skrętu, odległości hamowania, parametrów kamery ani opóźnienia sieci robota.

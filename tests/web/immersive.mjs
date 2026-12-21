@@ -33,6 +33,8 @@ try {
   await page.route("**/*", (route) => {
     const req = route.request();
     const url = new URL(req.url());
+    if (route.request().url().endsWith("/api/loona/v1/reservation") && route.request().method() === "GET")
+      return route.fulfill({ json: { phase: "reserved" } });
     if (url.pathname.startsWith("/api/loona/")) {
       mediaRequests.push([req.method(), url.pathname + url.search]);
       return route.fulfill({ status: 409, json: {} });
@@ -94,6 +96,7 @@ try {
     return plays;
   });
   assert.equal(resumed, 1);
+  await page.locator('[data-xr-mode="simulation"]').click();
   await page.locator("canvas").click();
   await page.evaluate(() => {
     const request = navigator.xr.requestSession.bind(navigator.xr);
@@ -106,7 +109,7 @@ try {
   await page.getByRole("alert").filter({ hasText: "SecurityError" }).waitFor();
   await page.getByText("Wejdź do VR", { exact: true }).click();
   await page.waitForFunction(
-    () => window.labels.has("L  OK") && window.labels.has("R  OK"),
+    () => window.labels.has("X/Y · OK") && window.labels.has("A/B · OK"),
   );
   await page.waitForFunction(
     () =>
@@ -154,6 +157,7 @@ try {
     window.device.controllers.left.updateButtonValue("x-button", 1),
   );
   await page.getByText("Wejdź do VR", { exact: true }).waitFor();
+  await page.getByText("Ostatnia sesja XR", { exact: true }).click();
   await page
     .getByText(
       /Oba Touch ✓.*Obraz —.*Obraz i Touch razem —.*Ruch znacznika ✓.*Przycisk B ✓/,
@@ -211,8 +215,8 @@ try {
       window.labels.has("Gotowy · prawy spust to gaz"),
     );
   await sticks(0);
-  const track = page.getByRole("checkbox", { name: /Tor treningowy/ });
-  await track.check();
+  const track = page.getByRole("button", { name: /Tor treningowy/ });
+  await track.click();
   await page.getByText("Wejdź do VR", { exact: true }).click();
   await readyXR();
   await page.evaluate(() => {
@@ -285,8 +289,8 @@ try {
   );
   assert(resultXR.touch.left.returns >= 1);
   assert(!valid({ ...resultXR, touch: { ...resultXR.touch, dual: -1 } }));
-  await track.uncheck();
-  await page.getByText("Włącz kamerę Loony", { exact: true }).click();
+  await page.locator('[data-xr-mode="physical"]').click();
+  await page.getByText("Loona · panel sterowania", { exact: true }).click();
   await page.getByText("Brak obrazu. Sprawdź rezerwację pilota i połączenie WebRTC.", { exact: true }).waitFor();
   assert(mediaRequests.length > 0);
   assert(mediaRequests.every(([method, path]) => allowed(method, path)));
@@ -300,6 +304,7 @@ try {
     localStorage.clear();
   });
   await page.addScriptTag({ content: panelBundle });
+  await page.locator('[data-xr-mode="simulation"]').click();
   await page.getByText("Uruchom emulator Quest 3", { exact: true }).click();
   await page.waitForFunction(() =>
     window.samples.some((s) => s.emulated && s.both),
@@ -401,11 +406,9 @@ try {
       return stream;
     };
   });
-  await page.getByRole("checkbox", { name: /Test zabezpieczeń/ }).check();
+  await page.getByRole("button", { name: /Tor treningowy offline/ }).click();
   await page.getByRole("button", { name: "Loona", exact: true }).click();
-  assert(
-    await page.getByRole("button", { name: "Włącz kamerę Loony" }).isDisabled(),
-  );
+  assert.equal(await page.getByRole("button", { name: "Loona · panel sterowania" }).count(), 0);
   await page.getByText("Uruchom emulator Quest 3", { exact: true }).click();
   const gate = (status) =>
     page
@@ -744,12 +747,12 @@ try {
   assert.equal(mediaRequests.length, beforeTraining);
   console.log("5I offline", bench.trial);
   await loadTraining(touchURL);
-  const guide = page.getByRole("checkbox", { name: /Test Touch na HUD/ });
+  const guide = page.getByRole("button", { name: /Test Touch na HUD/ });
   await guide.waitFor();
-  assert(await guide.isChecked());
+  assert.equal(await guide.getAttribute("aria-pressed"), "true");
   await page.getByText(/fizyczne kontrolery Touch na wirtualnym torze/).waitFor();
   assert.equal(await page.getByRole("button", { name: "Autotest offline" }).count(), 0);
-  assert.equal(await page.getByRole("button", { name: "Włącz kamerę Loony" }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Loona · panel sterowania" }).count(), 0);
   await page.getByText("Wejdź do VR", { exact: true }).click();
   const step = n => page.waitForFunction(
     value => window.samples.findLast(s => s.trial)?.trial.passed === value, n,

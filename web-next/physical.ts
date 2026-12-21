@@ -52,12 +52,15 @@ export function driveLabels(lang: string) {
   const key = lang.slice(0, 2);
   return labels[key === "de" || key === "en" ? key : "pl"];
 }
-export function physicalPilot(media: string) {
+export function physicalPilot(media: string, directSight = false) {
   const text = driveLabels(document.documentElement.lang);
-  let epoch = 0, accepted = 0, recoverUntil = 0;
+  let epoch = 0, accepted = 0, totalAccepted = 0, recoverUntil = 0;
   let headPosition = 400;
   let inFlight: Promise<Response> | undefined;
   let frame = 0, speed = 0, steer = 0, direction = "", fault = "", active = false;
+  // Keep the command that actually left the client apart from transient
+  // stick positions sampled while a neutral response is still in flight.
+  let sentDirection = "";
   let head: number | undefined, centered = false;
   let stopping: Promise<Grant> | undefined;
   const locked: Grant = { token: "", state: "locked" };
@@ -69,7 +72,7 @@ export function physicalPilot(media: string) {
     } : { keepalive: true }),
   });
   function stop() {
-    direction = "";
+    sentDirection = direction = "";
     speed = accepted = steer = 0;
     if (!active) return stopping ?? Promise.resolve(locked);
     active = false;
@@ -79,7 +82,7 @@ export function physicalPilot(media: string) {
     const request = inFlight;
     stopping = post("stop").then(async (response) => {
       if (!response.ok) fault = text.noStop;
-      await request?.catch(() => {});
+      await request?.catch(() => { fault ||= text.unavailable; });
       recoverUntil = performance.now() + leaseMs;
       return locked;
     }).catch(() => { fault = text.noStop; return locked; })
@@ -104,10 +107,12 @@ export function physicalPilot(media: string) {
     if (stopping) return stopping;
     active = true;
     const generation = epoch;
+    if (intent === "move") sentDirection = direction;
     const requested = speed;
     const requestedHead = !token ? undefined : intent === "move" ? headPosition : head;
     try {
       inFlight = post("teleop", {
+        ...(directSight ? { observation: "direct" } : {}),
         media, token, frame, intent, operator_ready: true, head: requestedHead,
         ...(intent === "move" ? { direction, speed, ...(steer ? { steer } : {}) } : {}),
       });
@@ -140,6 +145,7 @@ export function physicalPilot(media: string) {
       if (!grant.token || grant.state !== expected) throw Error();
       if (!grant.head_pending && requestedHead !== undefined && head === requestedHead) head = undefined;
       accepted = active && intent === "move" ? requested : 0;
+      if (accepted > 0) totalAccepted++;
       return grant;
     } catch (error) {
       if (generation !== epoch) return locked;
@@ -153,11 +159,14 @@ export function physicalPilot(media: string) {
     get headPosition() { return headPosition; },
     get speed() { return speed; },
     get direction() { return direction; },
+    get movementSent() { return !!sentDirection; },
     get steer() { return steer; },
     get accepted() { return accepted; },
+    get totalAccepted() { return totalAccepted; },
     get error() { return fault; },
     sample(sim: Simulator, hands: Hands, delivered?: number) {
-      frame = delivered ?? 0;
+      // Report the last real decoded frame, never invent a frame during a dropout.
+      frame = delivered ?? (directSight ? frame : 0);
       const { left, right } = hands;
       const [horizontal, drive] = stick(left);
       const turn = stick(right)[0];
@@ -178,7 +187,11 @@ export function physicalPilot(media: string) {
         // A held tilt during disarm must not accumulate into the next input.
         sim.pitch = (headPosition - 400) / (headPosition > 400 ? 5 : 100 / 30);
       }
-      if (sim.ready && direction && next !== direction) sim.transition = true;
+      // A running Loona command cannot turn into HOLD or NEUTRAL either.
+      // Releasing only the throttle must follow the same STOP handshake as
+      // switching from drive to pivot. A brake or fault still disarms instead.
+      if ((sim.ready || sim.guard.neutral) && sentDirection && next !== sentDirection)
+        sim.transition = true;
       if (sim.transition) {
         sim.requested = sim.moving = false;
         sim.speed = sim.spin = 0;

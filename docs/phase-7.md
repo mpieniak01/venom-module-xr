@@ -10,14 +10,16 @@ Użyj modułu Loona 0.4.0 i SDK loona-robot 0.3.0. Wersje klienta i pilota musz�
 | Hamulec | Lewy spust wskazujący | Q |
 | Przód i tył | Gaz i lewy drążek ↑ lub ↓ | U i W lub S |
 | Łuk w obie strony | Podczas jazdy odchyl lewy drążek po skosie | Dodaj A lub D |
-| Obrót w miejscu | Wycentruj oba drążki, użyj gazu i prawego drążka ← lub → | U i ← lub → |
+| Obrót w miejscu | Przy wycentrowanym lewym drążku użyj gazu i prawego drążka ← lub → | U i ← lub → |
 | Kamera w ruchu i na postoju | Prawy drążek ↑ lub ↓ | ↑ lub ↓ |
 | Wycentrowanie kamery | Klik prawego drążka | M |
 | STOP, zakończenie sesji | B zatrzymuje, X kończy sesję | B, następnie X lub Esc |
 
 Gaz i wychylenie regulują zadaną prędkość w zakresie 0–40. Shift w emulatorze zmniejsza oba wejścia. Łuk ma zakres do 45° na stronę. Po puszczeniu prawego drążka kamera zachowuje cel. HUD pokazuje kierunek, prędkość zadaną, cel serwa 300–550 ze środkiem 400 oraz powód zatrzymania. Rzeczywistej prędkości i kąta głowy nie mierzymy.
 
-Jazda trwa przy świeżych danych. Zmiana przód, tył, obrót wymaga pośredniego STOP i nowej neutralnej próbki zaakceptowanej przez pilota. Można wtedy trzymać gaz. Jeśli przejście trwa zbyt długo, puść gaz i wycentruj drążki. Po hamowaniu lub utracie śledzenia również wróć do pozycji neutralnej. Klient może ponowić wyłącznie neutralną próbkę po przejściowym błędzie TELEOP_NEUTRAL podczas kończenia STOP. Po trwałym błędzie wyjdź przez X i usuń przyczynę.
+Po wejściu do sterowania puść wszystko, wycentruj drążki i zaczekaj na „Gotowy”. Potem wybierz kierunek i dodaj gazu w dowolnej kolejności. Gdy puścisz sam gaz, możesz nadal trzymać kierunek i ponownie dodać gazu.
+
+Jazda wymaga świeżych danych. Przy zmianie między jazdą w przód, cofaniem i obrotem możesz trzymać gaz. XR wysyła pośredni STOP i czeka, aż pilot przyjmie neutralne polecenie. Jeśli zmiana trwa zbyt długo, a także po hamowaniu, użyciu B lub utracie sterowania, puść wszystkie przyciski i spusty, wycentruj drążki i zaczekaj na „Gotowy”. Klient może ponowić wyłącznie neutralną próbkę po przejściowym błędzie TELEOP_NEUTRAL podczas kończenia STOP. Po trwałym błędzie wyjdź przez X i usuń przyczynę.
 
 Pilot pilnuje ważności polecenia przez maksymalnie 350 ms i wymaga postępu licznika obrazu w ciągu 300 ms. Bateria musi mieć co najmniej 20% i odczyt sprzed najwyżej 30 s. Są to progi programowe. Wysłanie STOP wymaga działającego sterownika i połączenia z robotem.
 
@@ -34,7 +36,7 @@ Test otwiera panel z emulowanym Questem 3 w Chromium, syntetycznym obrazem i prz
 ## 7G · próba fizyczna
 
 1. Ustaw Loonę poza ładowarką na płaskiej podłodze, z dala od schodów i przeszkód. Przy robocie pozostaje obserwator, który może go zatrzymać.
-2. W panelu Loony zarezerwuj pilota, sprawdź stan STOP i świeży odczyt baterii. Zamknij inne podglądy. Na Queście otwórz zakładkę Venom XR i wybierz **Włącz kamerę Loony**. Zaczekaj na płynny obraz.
+2. Zamknij inne podglądy. Na Queście otwórz zakładkę Venom XR i wybierz **Robot fizyczny → Loona · panel sterowania**. XR rezerwuje wolnego pilota lub korzysta z istniejącej rezerwacji Venoma. Sprawdź stan STOP i świeży odczyt baterii w panelu Loony. Zaczekaj na płynny obraz.
 3. Wybierz **Steruj Looną w VR**. Zwolnij spusty i wycentruj drążki. Przy „Gotowy” sprawdź na postoju kamerę góra, dół i klik do środka. Jeśli obraz się zatrzyma albo cel nie odpowiada ruchowi, zakończ próbę.
 4. Na małym gazie przejedź krótko do przodu, wykonaj oba łuki i zmień pozycję kamery. Zahamuj lewym spustem. Przytrzymanie gazu po puszczeniu hamulca nie powinno wznowić jazdy. Puść wszystko.
 5. Przy wolnej przestrzeni sprawdź cofanie i oba obroty. Obserwuj STOP przy zmianie kierunku. Sprawdź zatrzymanie po puszczeniu gazu i przez B. Wyjdź przez X, sprawdź postój i zamknij podgląd. Przy niepotwierdzonym STOP obserwator od razu zatrzymuje robota.
@@ -42,7 +44,7 @@ Test otwiera panel z emulowanym Questem 3 w Chromium, syntetycznym obrazem i prz
 
 ### Zmiana urządzenia podczas jednej rezerwacji
 
-Zamknij podgląd na pierwszym urządzeniu i wybierz **Włącz kamerę Loony** na drugim. Pilot czeka do 2 s na potwierdzenie zamknięcia WebRTC. W tym czasie panel odczytuje stan, a zamknięcie panelu anuluje oczekiwanie. Przy braku potwierdzenia pilot zapisuje zdarzenie i pozwala na nową negocjację. Poprzedni identyfikator klienta traci dostęp natychmiast. Nowy podgląd dostaje własny identyfikator i wymaga akceptacji Loony. To nie zwalnia rezerwacji i nie wznawia ruchu.
+Zamknij podgląd na pierwszym urządzeniu i wybierz **Loona · panel sterowania** na drugim. Pilot czeka do 2 s na potwierdzenie zamknięcia WebRTC. W tym czasie panel odczytuje stan, a zamknięcie panelu anuluje oczekiwanie. Przy braku potwierdzenia pilot zapisuje zdarzenie i pozwala na nową negocjację. Poprzedni identyfikator klienta traci dostęp natychmiast. Nowy podgląd dostaje własny identyfikator i wymaga akceptacji Loony. To nie zwalnia rezerwacji i nie wznawia ruchu.
 
 ### Wynik próby z 20.12.2026
 

@@ -1,5 +1,6 @@
 import { appendRecord } from "./records.mjs";
 
+import { isQuestBrowser } from "./quest-browser.mjs";
 import { readXR, response } from "./read-xr.mjs";
 
 export async function POST(request) {
@@ -7,8 +8,6 @@ export async function POST(request) {
   if (result instanceof Response) return result;
   const { item } = result;
   const h = request.headers;
-  const quest = /OculusBrowser|QuestBrowser|Meta Quest/i.test(
-    h.get("user-agent") ?? "",
-  );
+  const quest = isQuestBrowser(h.get("user-agent") ?? "");
   return response((await appendRecord(item, undefined, quest)) ? 204 : 400);
 }

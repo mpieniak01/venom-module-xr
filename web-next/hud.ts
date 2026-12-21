@@ -2,6 +2,8 @@ import { driveChecks, steps, trialLabel, type TrialReport } from "./trial";
 import type { Preview } from "./profile-preview";
 import {
   profiles,
+  inputLabels,
+  type InputMode,
   robots,
   type Robot,
   stick,
@@ -31,7 +33,13 @@ export function drawHUD(
   sample?: Preview,
   trial?: TrialReport,
   device?: ReturnType<typeof import("./physical").physicalPilot>,
+  riderDemo = false,
+  riderLive = false,
+  inputMode?: InputMode,
 ) {
+  const idle = !vr && !offline && !live;
+  const touchInput = inputMode === "touch";
+  const riderKeys = inputMode === "usb";
   function box(
     x: number,
     y: number,
@@ -72,11 +80,12 @@ export function drawHUD(
     line(37 + i * 13, 33, 49 + i * 9, 59, teal);
   }
   c.lineWidth = 2;
-  label("VENOM   /   XR", 103, 56, 30, ice, true);
+  label("VENOM   /   XR", 103, 36, 22, muted, true);
+  label(inputMode ? inputLabels[inputMode] : "Okno przeglądarki", 103, 68, 23, teal, true);
   label(
-    offline
+    riderLive ? "RIDER-PI    /    KAMERA" : riderDemo ? "RIDER-PI    /    DemoPi" : offline
       ? profiles[sim.robot].name + "    /    Klik L · profil"
-      : "LOONA    •    FPV",
+      : idle ? "WYBIERZ ROBOTA" : "LOONA    •    FPV",
     393,
     55,
     23,
@@ -85,14 +94,14 @@ export function drawHUD(
   );
   box(911, 24, 209, 46, 23, live ? "#103732" : "#273343");
   label(
-    live ? (offline ? "●   OFFLINE" : "●   NA ŻYWO") : "○   BRAK WIDEO",
+    live ? (riderLive ? "●   NA ŻYWO" : riderDemo ? "●   DEMO PI" : offline ? "●   OFFLINE" : "●   NA ŻYWO") : "○   BRAK WIDEO",
     936,
     54,
     20,
     live ? teal : muted,
     true,
   );
-  label(device?.text.title ?? (!vr && live ? "PODGLĄD" : "TYLKO SYMULACJA"), 1170, 55, device ? 19 : 24, amber, true);
+  label(riderLive ? "ROBOT FIZYCZNY" : device?.text.title ?? (idle ? "PRZED SESJĄ" : !vr && live ? "PODGLĄD" : "TYLKO SYMULACJA"), 1170, 55, device ? 19 : 24, amber, true);
   const { x, y, w, h } = screen;
   if (live) c.clearRect(x, y, w, h);
   else {
@@ -117,11 +126,11 @@ export function drawHUD(
     c.lineTo(621, 455);
     c.fillStyle = teal;
     c.fill();
-    label(offline ? "Tor offline" : "Kamera Loony", 576, 684, 38, ice, true);
+    label(riderLive ? "Kamera Rider-Pi" : riderDemo ? "Obraz DemoPi" : offline ? "Tor offline" : idle ? "Panel sterowania" : "Kamera Loony", 576, 684, 38, ice, true);
     label(
       vr
         ? "Brak aktualnych klatek"
-        : "Włącz podgląd lub wejdź do VR bez obrazu",
+        : offline ? "Wybierz profil treningowy" : "Wybierz robota lub uruchom symulację",
       576,
       729,
       25,
@@ -209,7 +218,7 @@ export function drawHUD(
         ? "Puść lewy spust (X/Y)"
         : !checks[1]
           ? stick(input.left).some(Boolean) || stick(input.right)[0]
-            ? "Wycentruj drążki, potem gaz (A/B)"
+            ? "Dodaj gaz prawym spustem (A/B)"
             : "Wciśnij prawy spust (A/B) i trzymaj"
           : !checks[2]
             ? "Trzymaj gaz i wychyl lewy drążek ↑"
@@ -243,6 +252,19 @@ export function drawHUD(
       );
   }
   box(1144, 92, 360, 816, 18, "#132334");
+  if (!vr && !offline) {
+    label("Sterowanie", 1172, 159, 30, ice, true);
+    label("PC", 1172, 255, 24, teal, true);
+    label("Klawiatura", 1172, 295, 24);
+    label("Quest", 1172, 395, 24, teal, true);
+    label("Wejdź do VR, aby użyć", 1172, 435, 23);
+    label("obu kontrolerów Touch", 1172, 470, 23);
+    label("W oknie przeglądarki", 1172, 582, 22, muted);
+    label("drążki przewijają stronę", 1172, 617, 22, muted);
+    label("Napęd wyłączony", 1172, 865, 23, amber, true);
+    label(live ? "Podgląd kamery Loony" : "Wybierz tryb sterowania", 36, 960, 24, muted);
+    return;
+  }
   if (device) {
     const arc = device.steer < 0 ? "w lewo" : device.steer > 0 ? "w prawo" : "prosto";
     const motion = sim.transition ? "Zmiana kierunku"
@@ -268,10 +290,21 @@ export function drawHUD(
     line(1324, 374, 1324, 396, muted);
     box(1316 + 140 * offset, 377, 16, 16, 8, teal);
     label("Dół", 1177, 432, 19, muted);
-    label("Klik · 400", 1285, 432, 18, ice);
+    label(inputMode === "keyboard" ? "M · 400" : "Klik · 400", 1285, 432, 18, ice);
     label("Góra", 1424, 432, 19, muted);
     if (device.error) label(device.text.retry, 1168, 516, 19, "#ff918d", true);
-    else label("B   STOP        X   Wyjście", 1168, 516, 22, ice, true);
+    else label(inputMode === "keyboard" ? "B   STOP     Esc   Wyjście" : "B   STOP        X   Wyjście", 1168, 516, 22, ice, true);
+  } else if (riderLive) {
+    const turn = sim.spin < 0 ? "lewo" : "prawo";
+    const direction = sim.speed ? (sim.speed > 0 ? "Przód" : "Tył") +
+      (sim.spin ? " · łuk w " + turn : "") : sim.spin ? "Obrót w " + turn : "Brak żądania jazdy";
+    label("Polecenie operatora", 1168, 142, 24, ice, true);
+    label(direction, 1168, 195, 25, sim.moving ? teal : amber, true);
+    box(1160, 222, 330, 228, 16, "#091828");
+    (riderKeys ? ["Spacja   Włącz jazdę", "↑ / ↓   Przód i tył", "← / →   Obrót w miejscu", "Puść strzałkę po ruchu", "B / Esc   STOP i wyjście"] :
+      touchInput ? ["Spust P   Gaz", "Spust L   Hamulec", "Lewy   Jazda i łuki", "Prawy   Obrót", "B   STOP     X   Wyjście"] : ["U   Gaz     Q   Hamulec", "W / S   Przód i tył", "A / D   Łuk w ruchu", "← / →   Obrót w miejscu", "B   STOP     Esc   Wyjście"]).forEach((line, i) =>
+      label(line, 1178, 259 + i * 41, 22, i === 4 ? "#ff918d" : ice, true));
+    label(riderKeys ? "USB · impuls do 350 ms" : "Limit wejścia 25%", 1168, 512, 22, amber, true);
   } else {
     label("Pozycja w symulatorze", 1168, 142, 24, ice, true);
     box(1168, 166, 312, 312, 12, "#091828");
@@ -306,14 +339,14 @@ export function drawHUD(
     line(cx - 45, 615, cx + 45, 615, "#385269");
     line(cx, 570, cx, 660, "#385269");
     box(cx - 12 + dx * 37, 603 - dy * 37, 24, 24, 12, pad ? teal : "#536b80");
-    label(
-      (i ? "R" : "L") + (pad ? "  OK" : "  —"),
-      cx - 26,
-      709,
-      23,
-      pad ? teal : muted,
-      true,
-    );
+    c.textAlign = "center";
+    const side = i ? "Prawy" : "Lewy";
+    const hand = touchInput ? (i ? "A/B" : "X/Y") : side;
+    const labelText = touchInput ? hand + (pad ? " · OK" : " · brak")
+      : inputMode === "keyboard" ? (i ? "Strzałki" : "WASD")
+      : riderKeys ? (i ? "← / →" : "↑ / ↓") : hand;
+    label(labelText, cx, 709, 22, pad ? teal : touchInput ? "#ff918d" : muted, true);
+    c.textAlign = "start";
   }
   if (device) {
     label("Lewy · jazda", 1168, 754, 19, muted, true);
@@ -322,7 +355,7 @@ export function drawHUD(
     const angle = Math.round(sim.pitch);
     label(
       sim.robot === "rider"
-        ? "Głowa   —"
+        ? `Jazda ${Math.round(sim.speed * (riderLive ? 25 : 100))}%`
         : "Głowa   " + (angle > 0 ? "+" : "") + angle + "°",
       1168,
       757,
@@ -330,13 +363,14 @@ export function drawHUD(
       ice,
       true,
     );
-    label(vr ? yaw + "° / " + pitch + "° VR" : "—", 1340, 757, 18, muted);
+    label(sim.robot === "rider" ? `Skręt ${Math.round(sim.spin * (riderLive ? 25 : 100))}%` : vr ? yaw + "° / " + pitch + "° VR" : "—", 1340, 757, 18, muted);
   }
   for (const [i, pad] of [input.left, input.right].entries()) {
     const pressure = Math.round((pad?.buttons[0]?.value || 0) * 100);
     const y = 808 + i * 57;
     const accent = i ? teal : "#ff918d";
-    label(i ? "R   GAZ" : "L   HAMULEC", 1168, y, 22, accent, true);
+    label(inputMode === "keyboard" ? (i ? "U   GAZ" : "Q   HAMULEC")
+      : i ? "R   GAZ" : "L   HAMULEC", 1168, y, 22, accent, true);
     c.textAlign = "right";
     label(pad ? pressure + "%" : "—", 1480, y, 22, ice, true);
     c.textAlign = "start";
@@ -346,9 +380,9 @@ export function drawHUD(
   const status = vr
     ? (instruction ?? sim.guard.status)
     : live ? "Wybierz sterowanie lub symulację" : "Wejdź do VR, aby użyć Touch";
-  if (device) {
-    const stopped = !!device.error || status.startsWith("STOP");
-    const color = stopped ? "#ff918d" : device.accepted ? teal : amber;
+  if (device || riderLive) {
+    const stopped = !!device?.error || status.startsWith("STOP");
+    const color = stopped ? "#ff918d" : device?.accepted || status.startsWith("Pi potwierdził") ? teal : amber;
     box(32, 922, 1472, 56, 14, stopped ? "#381e2b" : "#132334");
     box(54, 942, 16, 16, 8, color);
     c.fillStyle = color;
@@ -376,5 +410,5 @@ export function drawHUD(
     status.startsWith("STOP") ? "#ff918d" : amber,
     true,
   );
-  label(vr ? "X   Wyjście" : "Tryb okna", 1294, 960, 24, ice);
+  label(!vr ? "Tryb okna" : inputMode === "keyboard" ? "Esc   Wyjście" : "X   Wyjście", 1294, 960, 24, ice);
 }

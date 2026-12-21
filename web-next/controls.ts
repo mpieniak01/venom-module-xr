@@ -5,21 +5,46 @@ export function hands(
   sources: Iterable<XRInputSource>,
   tracked: (source: XRInputSource) => boolean,
 ): Hands {
+  // XRSession.inputSources and the current frame pose define presence.
+  // Gamepad.connected alone is unreliable for XR (including IWER).
   const result: Hands = {};
+  let seen = 0;
   for (const source of sources) {
     const { handedness, gamepad, hand } = source;
     if (
+      (handedness !== "left" && handedness !== "right") ||
       hand ||
       !gamepad ||
       gamepad.mapping !== "xr-standard" ||
+      !Number.isFinite(gamepad.axes[2]) || !Number.isFinite(gamepad.axes[3]) ||
+      !gamepad.buttons[0] || !gamepad.buttons[4] || !gamepad.buttons[5] ||
       !tracked(source)
     )
       continue;
-    if (handedness === "left" || handedness === "right")
-      result[handedness] = gamepad;
+    // During a source replacement do not select a controller by list order.
+    const bit = handedness === "left" ? 1 : 2;
+    if (seen & bit) delete result[handedness];
+    else result[handedness] = gamepad;
+    seen |= bit;
   }
   return result;
 }
+
+export function touchLoss(input: Hands) {
+  if (!input.left && !input.right) return "STOP · brak obu Touch";
+  if (!input.left) return "STOP · brak lewego Touch";
+  if (!input.right) return "STOP · brak prawego Touch";
+  return "";
+}
+
+export type InputMode = "touch" | "keyboard" | "usb" | "autoVR" | "autoPC";
+export const inputLabels: Record<InputMode, string> = {
+  touch: "VR · Touch",
+  keyboard: "PC · klawiatura",
+  usb: "VR · klawiatura USB",
+  autoVR: "VR · test automatyczny",
+  autoPC: "PC · test automatyczny",
+};
 
 const clamp = (v: number, min: number, max: number) =>
   Math.min(max, Math.max(min, v));
@@ -39,8 +64,8 @@ export type Feed = {
 };
 
 export class SafetyGate {
-  private readonly requireFeed: boolean;
-  constructor(requireFeed = true) {
+  private readonly requireFeed: boolean | "direct";
+  constructor(requireFeed: boolean | "direct" = true) {
     this.requireFeed = requireFeed;
   }
   status = "Czekam na obraz";
@@ -62,8 +87,8 @@ export class SafetyGate {
     if (!left || !right) return this.stop("brak kontrolera");
     if (!Number.isFinite(seconds) || seconds < 0 || seconds > 0.2)
       return this.stop("przerwa XR");
-    if (this.requireFeed) {
-      if (!feed?.connected) return this.stop("brak połączenia");
+    if (this.requireFeed && !feed?.connected) return this.stop("brak połączenia");
+    if (this.requireFeed === true && feed) {
       const { frame, time } = feed;
       if (
         !Number.isFinite(time) ||
@@ -91,11 +116,14 @@ export class SafetyGate {
       return this.stop("brak spustu");
     if (brake > 0.1) return this.stop("hamulec");
     if (gas <= 0.1) {
-      if (this.armed) return this.stop("puszczono gaz");
-      this.released = !stick(left).some(Boolean) && !stick(right)[0];
-      this.status = this.released
-        ? "Gotowy · prawy spust to gaz"
-        : "Wycentruj drążki";
+      // Center once on entry or after a safety stop. From then on the
+      // operator can choose a direction before, during or between gas presses.
+      this.armed = false;
+      const direction = stick(left).some(Boolean) || !!stick(right)[0];
+      if (!direction) this.released = true;
+      this.status = !this.released ? "Wycentruj drążki"
+        : direction ? "Kierunek wybrany · dodaj gaz"
+        : "Gotowy · prawy spust to gaz";
       return false;
     }
     if (!this.released && !this.armed)
@@ -124,10 +152,10 @@ export const profiles = {
   },
   rider: {
     name: "Rider-Pi",
-    drive: "Przód i tył",
+    drive: "Przód, tył i łuki",
     turn: "Obrót w miejscu",
     head: "Brak osi głowy",
-    gas: "Gaz włącz / wyłącz",
+    gas: "Gaz proporcjonalny",
   },
 } as const;
 export type Robot = keyof typeof profiles;
@@ -198,14 +226,12 @@ export class Simulator {
   speed = 0;
   spin = 0;
   robot: Robot = "sim";
-  // Only live teleop accepts a steering angle. Offline panel fixtures use discrete commands.
+  // The offline Loona fixture still represents discrete panel commands.
   continuousSteering = false;
   transition = false;
-  private pivotBlocked = false;
   select(robot: Robot) {
     this.robot = robot;
     this.x = this.y = this.heading = this.pitch = 0;
-    this.pivotBlocked = false;
     this.pause("zmiana profilu");
   }
   pause(reason: string) {
@@ -224,7 +250,7 @@ export class Simulator {
     this.moving = this.requested = false;
     this.speed = this.spin = 0;
     this.ready = this.guard.allow({ left, right }, seconds, feed);
-    if (!this.ready) this.transition = false;
+    if (!this.ready && !this.guard.neutral) this.transition = false;
     if (!left || !right || right.buttons[5]?.pressed) return;
     if (right.buttons[4]?.pressed) {
       this.x = this.y = this.heading = 0;
@@ -234,33 +260,29 @@ export class Simulator {
     if (!this.ready && !this.guard.neutral) return;
     const [pivot, lift] = stick(right);
     const [steer, drive] = stick(left);
-    if (!pivot) this.pivotBlocked = false;
-    else if (drive || steer) this.pivotBlocked = true;
     const free = this.robot === "sim";
-    const analog = free || (this.robot === "loona" && this.continuousSteering);
-    if (analog || (this.robot === "loona" && this.guard.neutral)) {
+    const analog = free || this.robot === "rider" || this.continuousSteering;
+    if (free || (this.robot === "loona" && (analog || this.guard.neutral))) {
       this.headActive = !!(lift || right.buttons[3]?.pressed);
       if (right.buttons[3]?.pressed) this.pitch = 0;
       else this.pitch = clamp(this.pitch + lift * seconds * 45, -30, 30);
     }
-    if (!analog && this.ready && steer) {
-      this.pause("wycentruj skręt · użyj prawego drążka");
+    if (!analog && this.ready && steer && drive) {
+      // The discrete training fixture cannot represent an arc. Ignore only
+      // this sample, so the next valid direction works with the same throttle.
+      this.guard.status = "Trening Loony · wybierz prostą lub obrót";
       return;
     }
     if (!this.ready) return;
     const throttle = analog ? right.buttons[0].value : 1;
-    const turn = drive
-      ? steer * Math.abs(drive)
-      : steer || this.pivotBlocked
-        ? 0
-        : pivot;
+    // Resolve simultaneous sticks from this frame alone. Left drives an
+    // arc, right pivots as soon as longitudinal input returns to zero.
+    const turn = drive ? steer * Math.abs(drive) : pivot;
     this.requested = !!(drive || turn);
     if (!this.requested) {
-      this.guard.status = this.pivotBlocked
-        ? "Wycentruj prawy drążek"
-        : steer
-          ? "Wychyl lewy drążek w przód lub w tył"
-          : "Gaz aktywny";
+      this.guard.status = steer
+        ? "Wychyl lewy drążek w przód lub w tył"
+        : "Gaz aktywny";
       return;
     }
     if (!permitted) {

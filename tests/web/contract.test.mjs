@@ -45,7 +45,7 @@ for (const robot of ["loona", "rider"]) {
     assert.equal(move.request.path, robot === "loona" ? "/movements" : "/control");
     assert(move.display.ok);
     sim.spin = 1;
-    assert.equal(projectCommand(sim).kind, "blocked");
+    assert.equal(projectCommand(sim).kind, robot === "rider" ? "move" : "blocked");
     sim.spin = 0;
     sim.speed = NaN;
     assert.equal(projectCommand(sim).kind, "blocked");
@@ -113,7 +113,11 @@ test("Rider releases the same pivot while hold ACK is stalled", {
   t.mock.timers.tick(100);
   assert.deepEqual(intents, [{ direction, mode, turn_mode }]);
   sim.step(hands, 0.02);
-  assert.equal(projectCommand(sim).kind, "stop");
+  // Normal throttle release returns the preview to idle. The active
+  // controller still owes Pi its matching release even before the hold ACK.
+  assert.equal(projectCommand(sim).kind, "idle");
+  assert.equal(sim.moving, false);
+  assert.equal(sim.guard.neutral, true);
   controller.release(1);
   assert.deepEqual(intents[1], { direction, mode: "release", turn_mode });
   ack.resolve();

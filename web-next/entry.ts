@@ -1,4 +1,6 @@
 export type Stage =
+  | "rider-visible"
+  | "rider-hidden"
   | "camera"
   | "outside"
   | "ready"
@@ -17,7 +19,7 @@ export type Stage =
   | "ended"
   | "rejected"
   | "failed";
-export function traceEntry(save: (item: object) => Promise<void>) {
+export function traceEntry(save: (item: object) => Promise<void>, rider = false) {
   const id = crypto.randomUUID?.() ?? "00000000-0000-0000-0000-000000000000";
   const start = performance.now();
   let seq = 0;
@@ -37,6 +39,7 @@ export function traceEntry(save: (item: object) => Promise<void>) {
       id,
       seq: ++seq,
       stage,
+      ...(rider ? { target: "rider-live" } : {}),
       elapsedMs: Math.round(performance.now() - start),
       trusted,
       activation: !!navigator.userActivation?.isActive,

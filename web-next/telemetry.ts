@@ -1,3 +1,4 @@
+import { liveErrors } from "./rider-live";
 import { trialLabel, type TrialReport } from "./trial";
 import type { SessionCheck } from "./check";
 import type { Hands, Pad } from "./controls";
@@ -79,10 +80,14 @@ export function touchProbe() {
 }
 export type TouchReport = ReturnType<ReturnType<typeof touchProbe>["snapshot"]>;
 const key = "venom.xr.last.v1";
+const riderKey = "venom.xr.rider.quest.v1";
 
-export function lastReport() {
+export function lastReport(riderOnly = false) {
   try {
-    return localStorage.getItem(key) || "";
+    if (riderOnly) return localStorage.getItem(riderKey) || "";
+    const previous = localStorage.getItem(key) || "";
+    // Legacy USB bench reports used the production origin and lacked provenance.
+    return previous.includes("Rider-Pi · kamera · ") ? "" : previous;
   } catch {
     return "";
   }
@@ -113,6 +118,8 @@ export function recorder(
   touches?: () => TouchReport,
   progress?: () => TrialReport,
   timing?: () => import("./resume").ResumeReport | undefined,
+  rider?: { frames: number; renderTicks: number; renderedFrames: number; width: number; height: number; accepted: number; report?: import("./rider-live").RiderReport },
+  pilot?: { readonly accepted: number; readonly totalAccepted: number },
 ) {
   const id = crypto.randomUUID();
   const start = performance.now();
@@ -140,6 +147,7 @@ export function recorder(
     const training = trainingStats?.();
     const touch = touches?.();
     const trial = progress?.();
+    const loona = pilot ? { speed: pilot.accepted, moves: pilot.totalAccepted } : undefined;
     if (
       touch &&
       event === "sample" &&
@@ -150,6 +158,9 @@ export function recorder(
     lastStep = trial?.passed;
     const signature = JSON.stringify([
       flags,
+      rider?.report,
+      signal,
+      loona,
       trial,
       touch,
       check.dualStickSamples > 0,
@@ -169,12 +180,18 @@ export function recorder(
       return;
     previous = signature;
     last = now;
-    if (video.videoWidth) {
+    if (rider) {
+      width = rider.width;
+      height = rider.height;
+    } else if (video.videoWidth) {
       width = video.videoWidth;
       height = video.videoHeight;
     }
     const resume = event === "end" ? timing?.() : undefined;
     const snapshot = {
+      ...(loona ? { loona } : {}),
+      ...(rider ? { riderHolds: rider.accepted, ...(rider.report ? { riderAck: rider.report } : {}) } : {}),
+      ...(rider?.report ? { riderVideo: { decoded: rider.frames, ticks: rider.renderTicks, shown: rider.renderedFrames } } : {}),
       ...(resume ? { resume } : {}),
       id,
       signal,
@@ -197,13 +214,19 @@ export function recorder(
       " · " +
       (event === "end" ? "zakończona" : "zapis częściowy") +
       " · " +
-      (offlineStats ? "Tor offline · " + offlineStats() : check.summary()) +
+      (offlineStats ? (rider?.report ? (emulate ? "Rider-Pi · PC · " : "Rider-Pi · WebXR · ")
+        : rider ? "DemoPi · symulacja · " : "Tor offline · ") + offlineStats() : check.summary()) +
+      (rider?.report ? " · Panel " + rider.report.panel +
+        (rider.report.arm ? " · Włączono jazdę" : rider.report.error ? " · Brak potwierdzenia włączenia jazdy" : " · Tylko podgląd") +
+        (rider.report.stop ? " · Pi potwierdził STOP" : rider.report.arm ? " · STOP niepotwierdzony" : "") +
+        (rider.report.error ? " · " + (liveErrors[rider.report.error] || "Błąd połączenia z Rider-Pi") : "") : "") +
       (trial ? " · " + trialLabel(trial) : "") +
       (training?.robot
         ? " · Ostatni profil · " + trainingNames[training.robot]
         : "");
     try {
-      localStorage.setItem(key, report);
+      if (rider?.report && !emulate) localStorage.setItem(riderKey, report);
+      else localStorage.setItem(key, report);
     } catch {
       /* The preview can still write to disk. */
     }

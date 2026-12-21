@@ -5,6 +5,7 @@ import {
   SafetyGate,
   Simulator,
   hands,
+  touchLoss,
   stick,
   type Pad,
 } from "../../web-next/controls.ts";
@@ -33,6 +34,49 @@ test("Touch handedness, deadzone, no hand tracking or stale devices", () => {
   );
   assert.deepEqual(stick(left), [0, 1]);
 });
+test("Touch rejects incomplete or ambiguous input for either hand", () => {
+  const valid = pad();
+  const left = { handedness: "left", gamepad: valid };
+  const right = { handedness: "right", gamepad: valid };
+  const read = (...sources: unknown[]) => hands(sources as XRInputSource[], () => true);
+  assert.equal(touchLoss(read(left, right, left)), "STOP · brak lewego Touch");
+  assert.equal(touchLoss(read(right, left, right)), "STOP · brak prawego Touch");
+  assert.equal(touchLoss(read(
+    { ...left, gamepad: { ...valid, axes: [0, 0, NaN, 0] } },
+    { ...right, gamepad: { ...valid, buttons: valid.buttons.slice(0, 4) } },
+  )), "STOP · brak obu Touch");
+  assert.equal(touchLoss(read(right, left)), "");
+});
+for (const robot of ["loona", "rider"] as const) {
+  test(robot + " · Touch returns after pose loss only after neutral", () => {
+    const sim = new Simulator(new SafetyGate());
+    sim.select(robot);
+    let frame = 0;
+    function step(run = false, missing = "") {
+      const sources = [
+        { handedness: "right", gamepad: run ? pad(0, 0, 0) : pad() },
+        { handedness: "left", gamepad: run ? pad(0, -1) : pad() },
+      ] as XRInputSource[];
+      const input = hands(sources, (source) => source.handedness !== missing);
+      sim.step(input, 0.05, { time: frame * 50, frame: ++frame, connected: true });
+      return input;
+    }
+    for (const side of ["left", "right"]) {
+      step();
+      step(true);
+      assert.ok(sim.moving);
+      const lost = step(true, side);
+      assert.equal(touchLoss(lost), side === "left" ? "STOP · brak lewego Touch" : "STOP · brak prawego Touch");
+      assert.ok(!sim.moving);
+      step(true);
+      assert.ok(!sim.moving);
+      step();
+      step(true);
+      assert.ok(sim.moving);
+      step(); // throttle release stops immediately
+    }
+  });
+}
 test("stick requires centering after tracking loss, STOP or a long frame", () => {
   const sim = new Simulator();
   const idle = { left: pad(), right: pad() };
@@ -87,7 +131,7 @@ test("analog drive, curve, reverse, isolated pivot and brake priority", () => {
   assert(s.speed < 0);
   assert.equal(s.spin, 0);
   step(pad(), pivot);
-  assert(!s.moving);
+  assert.equal(s.spin, 1);
   step(pad(), gas);
   step(pad(), pivot);
   assert.equal(s.speed, 0);
@@ -103,6 +147,35 @@ test("analog drive, curve, reverse, isolated pivot and brake priority", () => {
   step(pad(), pad(-1, 0, 0));
   assert(s.spin < 0);
 });
+
+for (const robot of ["sim", "rider", "loona"] as const) {
+  test(robot + " · either order, repeated throttle, overlapping sticks and instant reversal", () => {
+    const sim = new Simulator();
+    sim.select(robot);
+    sim.continuousSteering = robot === "loona";
+    const step = (left = pad(), right = pad()) => {
+      sim.step({ left, right }, 0.02);
+      return [sim.speed, sim.spin];
+    };
+    const forward = pad(0, -1), reverse = pad(0, 1);
+    const gas = pad(0, 0, 0), left = pad(-1, 0, 0), right = pad(1, 0, 0);
+    step();
+    assert.deepEqual(step(forward), [0, 0]);
+    assert.deepEqual(step(forward, gas), [1, 0]);
+    assert.deepEqual(step(forward), [0, 0]);
+    assert.deepEqual(step(forward, gas), [1, 0]);
+    assert.deepEqual(step(reverse, left), [-1, 0]);
+    assert.deepEqual(step(pad(), left), [0, -1]);
+    assert.deepEqual(step(pad(), right), [0, 1]);
+    assert.deepEqual(step(forward, right), [1, 0]);
+    assert.deepEqual(step(pad(), pad(1)), [0, 0]);
+    assert.deepEqual(step(pad(), right), [0, 1]);
+    assert.deepEqual(step(pad(), gas), [0, 0]);
+    assert.deepEqual(step(forward, gas), [1, 0]);
+    assert.deepEqual(step(pad(0, -1, 0), gas), [0, 0]);
+    assert.deepEqual(step(forward, gas), [0, 0]);
+  });
+}
 
 test("B blocks a deflected stick through release until neutral", () => {
   const sim = new Simulator();
@@ -123,7 +196,6 @@ test("B blocks a deflected stick through release until neutral", () => {
 });
 
 for (const [reason, change] of Object.entries({
-  release: { right: pad() },
   left: { left: undefined },
   right: { right: undefined },
   disconnected: { connected: false },
@@ -194,6 +266,12 @@ test("device profiles restrict controls and reset virtual pose at change", () =>
   assert.equal(sim.pitch, start);
   step(pad(1, -1), pad(0, 0, 0));
   assert(!sim.moving);
+  step(pad(0, -1), pad(-1, 0, 0));
+  assert.equal(sim.speed, 1);
+  step(pad(1), pad(-1, 0, 0));
+  assert.equal(sim.spin, -1);
+  step(pad(), pad(1, 0, 0));
+  assert.equal(sim.spin, 1);
   sim.select("rider");
   assert(!sim.moving);
   assert.equal(sim.y, 0);
@@ -201,5 +279,17 @@ test("device profiles restrict controls and reset virtual pose at change", () =>
   step(pad(), pad(0, -1));
   assert.equal(sim.pitch, 0);
   step(pad(), pad(-0.6, 0, 0));
-  assert.equal(sim.spin, -1);
+  assert.equal(sim.spin, stick(pad(-0.6))[0]);
+  step(); // release throttle
+  step(); // neutral sample
+  const gas = pad(0, -1, 0);
+  gas.buttons[0].value = 0.5;
+  step(pad(-1, 1), gas);
+  assert.equal(sim.pitch, 0);
+  assert.equal(sim.speed, -0.5);
+  assert.equal(sim.spin, -0.5);
+  step(pad(-1, 1, 0), gas);
+  assert(!sim.moving);
+  step(pad(-1, 1), gas);
+  assert(!sim.moving);
 });

@@ -65,6 +65,15 @@ export function supervisor(
         !closed && !interrupted && grant.state === "moving" && now() < deadline
       );
     },
+    waitForNeutral() {
+      // The first operator input can arrive between sending neutral and its
+      // acknowledgement. Do not send MOVE from a promise or remember its body.
+      if (closed || failed || last !== "neutral") return false;
+      const time = now();
+      if (pending) return time - sent < leaseMs;
+      if (grant.state === "ready" && time < deadline) interrupted = false;
+      return false;
+    },
     changeDirection() {
       const time = now();
       if (closed || failed || (transitionUntil
@@ -138,6 +147,8 @@ export function superviseFrame(
     sim.pause("zmiana kierunku · puść gaz i wycentruj drążki");
     status = guard.status;
   }
+  if (sim.continuousSteering && sim.ready && monitor.waitForNeutral())
+    return { permitted: false, status: "Czekam na nadzór serwera" };
   const intent = guard.neutral
     ? "neutral"
     : sim.ready

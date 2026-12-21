@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           repository: mpieniak01/venom-module-loona
-          ref: cefd754eb4e068c63121a5340e233deec61f0862
+          ref: 663c9638188fba496a4f85f8195f3c29f2ef3de8
           path: venom-module-loona
           persist-credentials: false
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -46,6 +46,11 @@ jobs:
         run: |
           python -c "import loona_robot.controller, venom_module_loona.api.routes, venom_module_loona.battery"
           python -m pytest -q tests --cov=venom_module_loona.teleop --cov-branch --cov-report=term-missing
+      - name: Verify the headset loopback relay offline
+        run: |
+          mkdir -p build/quest/tests
+          javac -d build/quest/tests quest/src/Relay.java quest/tests/RelayTest.java
+          java -cp build/quest/tests pl.venom.xr.RelayTest
       - run: node_modules/.bin/tsc -p tsconfig.json
       - run: node --experimental-strip-types --test tests/web/*.test.*
       - run: node_modules/.bin/playwright install --with-deps chromium --only-shell
@@ -53,6 +58,9 @@ jobs:
       - run: node tests/web/command-flow.mjs
       - run: node tests/web/immersive.mjs
       - run: node tests/web/quest-loss.mjs
+      - run: node tests/web/quest-modes.mjs
+      - run: node tests/web/rider-device-mock.mjs --touch
+      - run: node tests/web/rider-device-mock.mjs --keys
       - name: Replay the Quest course through the pilot and SDK offline
         env:
           ENV_FILE: /dev/null

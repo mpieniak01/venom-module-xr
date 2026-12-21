@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, unlink, rmdir } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, unlink, rmdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { readDashboard } from "../../web-next/dashboard.mjs";
@@ -177,5 +177,90 @@ test("same-origin JSON writes only, with bounded input and no command channel", 
   } finally {
     if (flag === undefined) delete process.env.NEXT_PUBLIC_FEATURE_XR;
     else process.env.NEXT_PUBLIC_FEATURE_XR = flag;
+  }
+});
+
+test("dashboard preserves Loona drive receipts and battery faults, without assigning legacy samples", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "xr-loona-"));
+  const pad = {
+    tracked: true, losses: 0, returns: 0, mask: 0, values: [0,0,0,0],
+    peaks: [0,0,0,0], presses: [0,0,0,0,0],
+  };
+  const entry = {
+    ...sample, signal: 7, event: "sample",
+    touch: { left: pad, right: pad, dual: 0, history: [], status: "Gotowy", lastStop: "" },
+  };
+  const command = { speed: 20, moves: 3 };
+  try {
+    assert(await appendRecord(entry, dir, true));
+    assert.equal((await readDashboard(dir)).quest.session.loona, undefined);
+    for (const loona of [{speed: 41, moves: 1}, {speed: 20, moves: 0},
+      {speed: 0, moves: -1}, {...command, extra: true}]) {
+      assert.equal(await appendRecord({...entry, loona}, dir, true), false);
+    }
+    assert.equal(await appendRecord({...entry, loona: command, riderHolds: 0}, dir, true), false);
+    assert(await appendRecord({...entry, seq: 2, loona: command}, dir, true));
+    assert.deepEqual((await readDashboard(dir)).quest.session.loona, command);
+    const status = "STOP · bateria Loony poniżej 20% · HTTP 409";
+    assert(await appendRecord({...entry, event: "end", seq: 3, loona: {speed: 0, moves: 3},
+      touch: {...entry.touch, status, lastStop: status}}, dir, true));
+    const { quest } = await readDashboard(dir);
+    assert.deepEqual(quest.session.loona, {speed: 0, moves: 3});
+    assert.equal(quest.session.touch.lastStop, status);
+  } finally {
+    for (const name of await readdir(dir)) await unlink(join(dir, name));
+    await rmdir(dir);
+  }
+});
+
+test("USB foreground mode applies only to Quest and expires without altering history", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "xr-foreground-"));
+  const file = join(dir, "quest-usb.json");
+  try {
+    assert(await appendRecord({ ...sample, event: "sample", frames: 2 }, dir, true));
+    for (const state of ["link", "browser"]) {
+      await writeFile(file, JSON.stringify({ state, received: new Date().toISOString() }));
+      const { quest, emulator, other } = await readDashboard(dir);
+      assert.equal(quest.usb, state);
+      assert.equal(quest.session.frames, 2);
+      assert.equal(emulator.usb, undefined);
+      assert.equal(other.usb, undefined);
+    }
+    await writeFile(file, JSON.stringify({ state: "link", received: new Date(0).toISOString() }));
+    assert.equal((await readDashboard(dir)).quest.usb, undefined);
+    await writeFile(file, JSON.stringify({ state: "com.oculus.browser", received: new Date().toISOString() }));
+    assert.equal((await readDashboard(dir)).quest.usb, undefined);
+  } finally {
+    for (const name of await readdir(dir)) await unlink(join(dir, name));
+    await rmdir(dir);
+  }
+});
+
+test("visible Rider tab without focus is not a new ride or a USB wake", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "xr-usb-"));
+  const file = join(dir, "quest-usb.json");
+  try {
+    await appendRecord({ ...sample, event: "end", video: true, frames: 18 }, dir, true);
+    const entry = {
+      id: crypto.randomUUID(), stage: "rider-visible", target: "rider-live",
+      seq: 1, elapsedMs: 0, trusted: false, activation: false, focus: false,
+      visible: true, xr: true, secure: true, policy: true, error: "",
+    };
+    assert(await appendRecord(entry, dir, true));
+    await writeFile(file, JSON.stringify({state:"standby",received:new Date().toISOString()}));
+    const {quest, emulator} = await readDashboard(dir);
+    assert.equal(quest.usb, "standby");
+    assert.equal(emulator.usb, undefined);
+    assert.equal(quest.attempt.rider, true);
+    assert.equal(quest.attempt.visible, true);
+    assert.equal(quest.attempt.focus, false);
+    assert.equal(quest.session.event, "end");
+    await writeFile(file, JSON.stringify({state:"mounted",received:new Date(0).toISOString()}));
+    assert.equal((await readDashboard(dir)).quest.usb, undefined);
+    await writeFile(file, "{");
+    assert.equal((await readDashboard(dir)).quest.session.frames, 18);
+  } finally {
+    for (const name of await readdir(dir)) await unlink(join(dir, name));
+    await rmdir(dir);
   }
 });
