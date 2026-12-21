@@ -21,4 +21,6 @@
     <string name="center">Center %1$.2f m</string>
     <string name="missing">Distance unavailable</string>
     <string name="stats">Pair %1$d · %2$d ms · %3$s</string>
+    <string name="share">Share with Vision</string>
+    <string name="unshare">Stop sharing</string>
 </resources>

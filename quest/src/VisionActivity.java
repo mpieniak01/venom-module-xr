@@ -11,7 +11,8 @@ import android.widget.*;
 public final class VisionActivity extends Activity {
     private static final String PERMISSION = "horizonos.permission.HEADSET_CAMERA";
     private ImageView image;
-    private Button toggle;
+    private Button toggle, share;
+    private TextView code;
     private TextView status;
     private QuestCameras cameras;
     private boolean resumed, pending, requested;
@@ -38,12 +39,28 @@ public final class VisionActivity extends Activity {
             if (cameras == null) start();
             else stop(getString(R.string.stopped));
         });
+        code = new TextView(this);
+        code.setGravity(Gravity.CENTER);
+        code.setTextSize(20);
+        code.setTypeface(android.graphics.Typeface.MONOSPACE);
+        code.setSaveEnabled(false);
+        share = new Button(this);
+        share.setEnabled(false);
+        share.setText(R.string.share);
+        share.setOnClickListener(v -> {
+            if (cameras == null) return;
+            String key = cameras.toggleSharing();
+            code.setText(key == null ? "" : key.replaceAll("(.{4})(?!$)", "$1 "));
+            share.setText(key == null ? R.string.share : R.string.unshare);
+        });
         Button back = new Button(this);
         back.setText(R.string.back);
         back.setOnClickListener(v -> finish());
         LinearLayout bar = new LinearLayout(this);
         bar.addView(toggle);
+        bar.addView(share);
         bar.addView(back);
+        panel.addView(code);
         panel.addView(status);
         panel.addView(image,new LinearLayout.LayoutParams(-1,0,1));
         panel.addView(bar);
@@ -67,6 +84,7 @@ public final class VisionActivity extends Activity {
         toggle.setText(R.string.stop);
         status.setText(R.string.starting);
         cameras = new QuestCameras(this);
+        share.setEnabled(true);
     }
 
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results) {
@@ -101,6 +119,9 @@ public final class VisionActivity extends Activity {
     private void stop(String why) {
         if (cameras != null) cameras.close();
         cameras = null;
+        share.setEnabled(false);
+        share.setText(R.string.share);
+        code.setText("");
         image.removeCallbacks(expire);
         image.setImageDrawable(null);
         status.setText(why);

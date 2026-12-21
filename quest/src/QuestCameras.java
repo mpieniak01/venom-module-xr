@@ -32,6 +32,13 @@ final class QuestCameras {
     private final Runnable timeout = () -> fail(R.string.sync);
     private volatile boolean closed, busy;
     private volatile HttpsURLConnection connection;
+    private volatile String viewKey;
+
+    String toggleSharing() {
+        viewKey = viewKey == null ? UUID.randomUUID().toString().replace("-", "") : null;
+        return viewKey;
+    }
+
     private int sequence;
     private long next;
 
@@ -165,6 +172,8 @@ final class QuestCameras {
         try {
             if (closed) return;
             connection = Relay.vision();
+            String key = viewKey;
+            if (key != null) connection.setRequestProperty("X-Vision-View", key);
             if (closed) return;
             VisionResult result = VisionResult.fetch(connection,packet,session,n);
             long elapsed = SystemClock.elapsedRealtime() - start;

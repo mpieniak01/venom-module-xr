@@ -21,4 +21,6 @@
     <string name="center">Mitte %1$.2f m</string>
     <string name="missing">Keine Entfernungsmessung</string>
     <string name="stats">Paar %1$d · %2$d ms · %3$s</string>
+    <string name="share">In Vision teilen</string>
+    <string name="unshare">Freigabe beenden</string>
 </resources>
