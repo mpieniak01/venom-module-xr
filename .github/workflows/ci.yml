@@ -17,13 +17,13 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           repository: mpieniak01/venom-module-loona
-          ref: 60fcd8be6728ae848c8a07b003e30981cc24a93c
+          ref: b78ae656bfbbd3e1856f1f6ad3426feb94dc8537
           path: venom-module-loona
           persist-credentials: false
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           repository: mpieniak01/Venom
-          ref: bb2c982605a96a6b007ca070681ac7aab224e27a
+          ref: b7797d605b0029b31d56c5426cb043997b1cc8c3
           path: host
           persist-credentials: false
       - uses: actions/setup-node@v4
