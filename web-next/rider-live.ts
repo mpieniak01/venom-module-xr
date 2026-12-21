@@ -106,9 +106,11 @@ export class RiderLiveSession {
   };
 
   private readonly directSight: boolean;
+  private readonly visionPreview: boolean;
 
-  constructor(previewOnly: boolean, transport: typeof fetch = fetch, directSight = false, private readonly visionPreview = false) {
+  constructor(previewOnly: boolean, transport: typeof fetch = fetch, directSight = false, visionPreview = false) {
     this.directSight = directSight;
+    this.visionPreview = visionPreview;
     this.previewOnly = previewOnly !== false;
     this.transport = (...args) => transport(...args);
   }
