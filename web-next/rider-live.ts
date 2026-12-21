@@ -107,7 +107,7 @@ export class RiderLiveSession {
 
   private readonly directSight: boolean;
 
-  constructor(previewOnly: boolean, transport: typeof fetch = fetch, directSight = false) {
+  constructor(previewOnly: boolean, transport: typeof fetch = fetch, directSight = false, private readonly visionPreview = false) {
     this.directSight = directSight;
     this.previewOnly = previewOnly !== false;
     this.transport = (...args) => transport(...args);
@@ -341,7 +341,7 @@ export class RiderLiveSession {
       const start = performance.now();
       const timeout = this.lastFrame ? frameLimit : Math.max(1, Math.ceil(deadline - start));
       try {
-        const response = await this.request("/camera/raw", undefined, timeout);
+        const response = await this.request(this.visionPreview ? "/camera/raw?vision=1" : "/camera/raw", undefined, timeout);
         return await this.decodeFrame(start, response);
       } catch (error) {
         const temporary = error instanceof Error && (error.message === "rider_live_http_503" ||

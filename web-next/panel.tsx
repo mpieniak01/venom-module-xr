@@ -1,6 +1,7 @@
 "use client";
 
 import type { RiderPanel } from "./rider-view";
+import { VisionMode } from "@/lib/optional-modules/vision-mode";
 import { exchange } from "./exchange";
 import type { Exchange } from "./watchdog";
 import { Diagnostics, type ReadAction } from "./diagnostics";
@@ -728,6 +729,7 @@ export default function XRPanel({
     </button>
   );
   const visionSwitch = !vr && checked && !simulation && !usbPanel && (
+    <>
     <label style={{ display: "block", margin: "15px auto", color: "#c5daec" }}>
       {labels.vision}{" "}
       <select style={{ ...button, fontSize: 16, padding: "7px 12px" }}
@@ -740,6 +742,11 @@ export default function XRPanel({
         {labels.followHelp}
       </small>}
     </label>
+    {!pending&&<div style={{maxWidth:480,margin:"8px auto",display:"grid",gap:6}}>
+      <VisionMode source="rider" onChange={()=>setVision(true)}/>
+      {!riderOnly&&<VisionMode source="loona" onChange={()=>setVision(true)}/>}
+    </div>}
+    </>
   );
   if (riderOnly) return (
     <section data-rider-quest="" style={{

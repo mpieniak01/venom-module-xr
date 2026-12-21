@@ -46,8 +46,9 @@ export class RiderView {
     private readonly panel?: (value: RiderPanel) => void,
     private readonly direct?: "pc" | "touch",
     private readonly directSight = false,
+    visionPreview = false,
   ) {
-    if (panel) this.live = new RiderLiveSession(false, undefined, directSight && direct === "pc");
+    if (panel) this.live = new RiderLiveSession(false, undefined, directSight && direct === "pc", visionPreview);
     this.client = this.live ?? new RiderDemoSession();
     this.canvas.width = 800;
     this.canvas.height = 600;

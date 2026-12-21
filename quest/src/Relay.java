@@ -67,13 +67,15 @@ final class Relay {
         if (route.contains("..") || route.contains("\\") || path.contains("#")) return false;
         switch (method) {
             case "GET":
-                return route.matches("/api/v1/rider/(status|config|camera/raw)")
+                return route.matches("/api/v1/rider/(status|config|camera/raw|camera/pipeline)")
+                    || route.equals("/api/vision/v1/status")
                     || route.matches("/api/loona/v1/(reservation|status|operations/[\\w-]+|media/[\\w-]+/(events|frame))");
             case "POST":
                 return route.matches("/xr/(supervision|telemetry)")
                     || route.equals("/api/vision/v1/live")
-                    || route.matches("/api/v1/rider/(control|goal/s2_camera_preview)")
+                    || route.matches("/api/v1/rider/(control|goal/s2_camera_preview|camera/pipeline)")
                     || route.matches("/api/loona/v1/(reservation|stop|teleop|media|media/[\\w-]+/(signal|frame))");
+            case "PUT": return route.equals("/api/vision/v1/live-profile");
             case "DELETE": return route.matches("/api/loona/v1/media/[\\w-]+");
             default: return false;
         }

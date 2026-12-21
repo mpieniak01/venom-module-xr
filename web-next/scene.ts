@@ -140,7 +140,7 @@ export async function enter(
     ? new RiderView(exercise.faults, livePanel && (value => {
         panelState = value;
         livePanel(value);
-      }), direct, directSight) : undefined;
+      }), direct, directSight, exercise.vision) : undefined;
   const monitor = exercise && (exercise.offline || shadow || device)
     ? supervisor(device?.exchange ?? profiler?.send ?? exercise.exchange, undefined, timing)
     : undefined;

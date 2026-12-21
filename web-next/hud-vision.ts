@@ -33,6 +33,7 @@ const messages = {
 export type VisionHeader = { title: string; detail: string; warning: boolean };
 
 function describe(result: VisionResult, words: typeof messages.pl): VisionHeader {
+  if (result.profile === "raw") return { title: "Vision", detail: result.analysis_location === "local" ? "Rider-Pi" : "RGB", warning: false };
   const { objects, quality } = result;
   const light = quality && quality.state !== "ok" ? words[quality.state] : "";
   const moving = objects.filter(o => o.motion === "moving");
