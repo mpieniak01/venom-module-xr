@@ -44,6 +44,40 @@ function validPad(p) {
   );
 }
 export function valid(v) {
+  if (v && Object.hasOwn(v, "loona")) {
+    const { loona, ...rest } = v;
+    return !!loona && Object.keys(loona).length === 2 &&
+      count(loona.moves) && count(loona.speed) && loona.speed <= 40 &&
+      (!loona.speed || loona.moves > 0) && !!rest.touch &&
+      !Object.hasOwn(rest, "riderHolds") && !rest.training && !rest.trial && valid(rest);
+  }
+  if (v && Object.hasOwn(v, "usbKeys")) {
+    const { usbKeys, ...rest } = v;
+    return usbKeys === true && !!rest.riderAck && !rest.emulated && valid(rest);
+  }
+  if (v && Object.hasOwn(v, "riderVideo")) {
+    const { riderVideo: video, ...rest } = v;
+    return !!rest.riderAck && !!video && Object.keys(video).length === 3 &&
+      [video.decoded, video.ticks, video.shown].every(count) &&
+      video.shown <= Math.min(video.ticks, video.decoded) && valid(rest);
+  }
+  if (v && Object.hasOwn(v, "riderAck")) {
+    const { riderAck: ack, ...rest } = v;
+    const directions = ["forward", "backward", "left", "right"];
+    return !!ack && Object.keys(ack).length === 7 &&
+      typeof ack.panel === "string" && /^[0-9a-f]{8}$/.test(ack.panel) &&
+      ["preview", "arming", "armed", "stopped", "closed", "error"].includes(ack.state) &&
+      typeof ack.error === "string" && /^[a-z0-9_]{0,48}$/.test(ack.error) &&
+      [ack.arm, ack.stop].every(n => n === 0 || n === 1) && count(ack.release) &&
+      !!ack.hold && Object.keys(ack.hold).length === 4 &&
+      directions.every(key => count(ack.hold[key])) &&
+      directions.reduce((sum,key) => sum + ack.hold[key], 0) === rest.riderHolds &&
+      (!rest.riderHolds || ack.arm === 1) && valid(rest);
+  }
+  if (v && Object.hasOwn(v, "riderHolds")) {
+    const { riderHolds, ...rest } = v;
+    return count(riderHolds) && !!rest.touch && !rest.training && !rest.trial && valid(rest);
+  }
   if (v && Object.hasOwn(v, "resume")) {
     const { resume: r, ...rest } = v;
     return (
@@ -108,7 +142,7 @@ export function valid(v) {
       [t.status, t.lastStop].every(
         (s) =>
           typeof s === "string" &&
-          /^[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ ·/]{0,80}$/.test(s),
+          /^[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻäöüÄÖÜß0-9 ·,%_←→/-]{0,80}$/.test(s),
       ) &&
       valid(rest)
     );
@@ -161,6 +195,10 @@ export function valid(v) {
 }
 
 export function validEntry(v) {
+  if (v && Object.hasOwn(v, "target")) {
+    const { target, ...rest } = v;
+    return target === "rider-live" && validEntry(rest);
+  }
   return (
     !!v &&
     typeof v === "object" &&
@@ -168,6 +206,8 @@ export function validEntry(v) {
     typeof v.id === "string" &&
     /^[a-f0-9-]{36}$/.test(v.id) &&
     [
+      "rider-visible",
+      "rider-hidden",
       "outside",
       "camera",
       "ready",
@@ -207,6 +247,7 @@ export async function appendRecord(
   if (!data || typeof data !== "object") return false;
   const { emulated = false, ...payload } = data;
   if (typeof emulated !== "boolean") return false;
+  if (payload.usbKeys && (!quest || emulated)) return false;
   if (payload.trial?.auto && !emulated) return false;
   const entry = validEntry(payload);
   if (!entry && !valid(payload)) return false;

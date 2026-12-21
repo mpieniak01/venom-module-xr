@@ -1,13 +1,13 @@
 // Observe the simulator. No control output and no access to the robot.
 export const steps = [
   "Puść spusty i wycentruj oba drążki",
-  "Gaz → lewy do przodu, prawy w bok",
+  "Gaz i oba drążki · lewy w przód, prawy w bok",
   "Trzymaj gaz i wciśnij lewy hamulec",
   "Puść tylko hamulec. Trzymaj gaz",
   "Puść wszystko i wycentruj drążki",
   "Uśpij i wybudź gogle",
   "Po powrocie wycentruj oba drążki",
-  "Gaz → lewy do przodu, prawy w bok",
+  "Gaz i oba drążki · lewy w przód, prawy w bok",
 ];
 
 export type TrialReport = { passed: number; auto: boolean };

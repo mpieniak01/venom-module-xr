@@ -89,7 +89,7 @@ try {
   assert.equal(blocked, 0);
   await page.waitForURL(/#touch$/);
   await page.getByText(/Quest · fizyczne kontrolery/).waitFor();
-  await page.getByRole("checkbox", { name: /Test Touch na HUD/ }).waitFor();
+  await page.getByRole("button", { name: /Test Touch na HUD/ }).waitFor();
   assert.equal(
     await page.getByRole("button", { name: "Autotest offline" }).count(),
     0,

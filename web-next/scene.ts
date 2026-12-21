@@ -1,6 +1,9 @@
 import { superviseFrame, supervisor } from "./supervisor";
 import type { Exchange } from "./watchdog";
 import { physicalPilot } from "./physical";
+import { RiderKeys } from "./rider-keys";
+import { RiderTouch } from "./rider-touch";
+import { RiderView, type RiderPanel } from "./rider-view";
 import { trainingVideo } from "./training-video";
 import { createGuide } from "./guide";
 import { recorder, touchProbe } from "./telemetry";
@@ -16,6 +19,7 @@ import {
   SafetyGate,
   Simulator,
   hands,
+  touchLoss,
   stick,
   type Hands,
 } from "./controls";
@@ -53,6 +57,11 @@ export async function enter(
     offline: boolean;
     shadow?: boolean;
     physical?: string;
+    directSight?: boolean;
+    usbKeys?: boolean;
+    riderDemo?: boolean;
+    riderDirect?: boolean;
+    riderLive?: (panel: RiderPanel) => void;
     guided?: boolean;
     bench?: boolean;
     endurance?: boolean;
@@ -97,7 +106,11 @@ export async function enter(
 
   const panel = new THREE.Group();
   scene.add(panel);
-  const guard = exercise ? new SafetyGate() : undefined;
+  const directSight = !!(emulate && exercise?.directSight && !exercise.offline &&
+    !exercise.shadow && !exercise.usbKeys && !trial && !advance && !bench &&
+    (exercise.physical || (exercise.riderLive && exercise.riderDirect)));
+  const guard = exercise ? new SafetyGate(directSight ? "direct" : true) : undefined;
+  let lastImage: number | undefined, imageAt = -Infinity;
   const sim = new Simulator(guard);
   const training = exercise?.offline
     ? trainingVideo(sim, exercise.faults)
@@ -111,18 +124,34 @@ export async function enter(
   // The PC camera drill uses the existing virtual supervisor and in-memory profile only.
   const shadow = emulate && exercise?.shadow && !exercise.offline;
   const device = exercise?.physical && !exercise.offline && !shadow && !trial && !advance && !bench
-    ? physicalPilot(exercise.physical) : undefined;
+    ? physicalPilot(exercise.physical, directSight) : undefined;
+  const livePanel = !advance && !bench && !trial && !exercise?.offline && !exercise?.riderDemo
+    ? exercise?.riderLive : undefined;
+  const direct = livePanel && exercise?.riderDirect && !exercise.usbKeys
+    ? (emulate ? "pc" : "touch") : undefined;
+  const touch = livePanel && !emulate && !direct ? new RiderTouch() : undefined;
+  const keys = touch && exercise?.usbKeys ? new RiderKeys() : undefined;
+  const inputMode = keys ? "usb" : bench ? "autoVR" : advance ? "autoPC"
+    : emulate ? "keyboard" : "touch";
+  let panelState: RiderPanel | undefined;
+  const rider = exercise && (exercise.riderDemo || livePanel) && !exercise.physical && !shadow && !training && !trial
+    ? new RiderView(exercise.faults, livePanel && (value => {
+        panelState = value;
+        livePanel(value);
+      }), direct, directSight) : undefined;
   const monitor = exercise && (exercise.offline || shadow || device)
     ? supervisor(device?.exchange ?? profiler?.send ?? exercise.exchange, undefined, timing)
     : undefined;
   let permitted = false;
   const picker = exercise?.offline ? new ProfilePicker() : undefined;
-  if (exercise?.offline) sim.robot = exercise.robot;
+  if (rider) sim.robot = "rider";
+  else if (exercise?.offline) sim.robot = exercise.robot;
   else if (shadow || device) sim.robot = "loona";
   sim.continuousSteering = !!device;
   let previousDetail = "";
-  const local = training ? new SessionCheck() : undefined;
-  const feed = new THREE.VideoTexture(training?.video ?? video);
+  const local = training || (rider && !livePanel) ? new SessionCheck() : undefined;
+  const measurements = livePanel ? check : local;
+  const feed = rider ? new THREE.CanvasTexture(rider.canvas) : new THREE.VideoTexture(training?.video ?? video);
   let frameNumber: number | undefined;
   let lastStatus = "";
   const scale = 3.2 / width;
@@ -170,15 +199,17 @@ export async function enter(
       })
     : undefined;
   const stats = () =>
-    local
-      ? "Klatki: " +
-        local.frames +
-        " · Oba Touch z obrazem: " +
-        local.jointSamples +
+    measurements
+      ? (livePanel && rider ? "Kamera Pi " + rider.frames + " · Obraz w scenie " + rider.renderedFrames +
+          (rider.frames && !rider.renderedFrames ? " · Brak obrazu w scenie" : "") + " · " : "") + "Klatki: " +
+        measurements.frames +
+        (keys ? " · Klawiatura USB z obrazem: " : livePanel && emulate
+          ? " · Klawiatura PC z obrazem: " : " · Oba Touch z obrazem: ") +
+        measurements.jointSamples +
         " · Oba drążki z obrazem: " +
-        local.dualStickSamples +
+        measurements.dualStickSamples +
         " · " +
-        training?.summary() +
+        (rider ? (livePanel ? "Rider-Pi" : "DemoPi") + " · potwierdzone polecenia ruchu: " + rider.accepted : training?.summary()) +
         " · Wznowienia: " +
         resumed +
         " · Oba drążki po wznowieniu: " +
@@ -188,9 +219,9 @@ export async function enter(
   const log = recorder(
     check,
     video,
-    save,
+    keys ? item => save({ ...item, usbKeys: true }) : save,
     emulate,
-    local ? stats : undefined,
+    measurements ? stats : undefined,
     trainingStats,
     probe?.snapshot,
     trial?.snapshot,
@@ -198,6 +229,8 @@ export async function enter(
       const report = timing?.snapshot();
       return report && moves.length ? { ...report, moves } : report;
     },
+    livePanel ? rider : undefined,
+    device,
   );
   const timeout = advance
     ? window.setTimeout(
@@ -205,17 +238,61 @@ export async function enter(
         endurance ? 150000 : 30000,
       )
     : undefined;
+  // An unmounted headset can keep decoding JPEGs after XR frames stop.
+  // This indicator runs outside the XR loop and never supplies control input.
+  let lastRender = performance.now();
+  let stalled = false;
+  const renderMonitor = livePanel && !emulate && rider && exercise ? window.setInterval(() => {
+    if (closed || rider.error || panelState?.state === "closed") return;
+    if (performance.now() - lastRender < 1000 || !rider.frames) return;
+    if (!stalled) {
+      stalled = true;
+      exercise.report((keys ? "USB · " : "") + "Obraz dotarł z Pi · Quest nie odświeża sceny VR");
+    }
+    log.save("sample");
+  }, 500) : undefined;
+  function endRider() {
+    rider?.close();
+  }
   function interrupt() {
+    touch?.reset();
+    rider?.release();
     sim.pause("przerwa XR");
     monitor?.tick("stop");
     permitted = false;
   }
+  function usbStop() {
+    rider?.emergencyStop();
+    void session.end().catch(() => {});
+  }
+  function usbInput(event: KeyboardEvent) {
+    if (!keys || !event.isTrusted || event.repeat || closed) return;
+    event.preventDefault();
+    const now = performance.now();
+    // Camera startup may block rendering. Begin the idle stream with the first
+    // decoded frame. STOP and unexpected keys remain effective throughout.
+    if (!rider?.frames && event.code === "F13") return;
+    keys.sample(event.code, now, panelState?.state === "ready",
+      !!rider?.permitted && !touch?.blocked && !!rider.connected);
+    if (keys.expired(now)) usbStop();
+  }
+  if (keys) window.addEventListener("keydown", usbInput, true);
   function keyStop(event: KeyboardEvent) {
     if (event.repeat || !event.isTrusted) return;
     if (event.type === "keyup") {
-      if (event.code === "KeyU") interrupt();
+      if (event.code !== "KeyU") return;
+      // Do not wait for another XR frame to brake on keyboard release.
+      // Unlike a tracking fault, a normal throttle release keeps direction usable.
+      rider?.release();
+      if (device?.movementSent && monitor && sim.ready && !sim.transition) {
+        if (monitor.changeDirection() === "waiting") {
+          sim.transition = true;
+          permitted = false;
+        } else interrupt();
+      }
       return;
     }
+    if (event.code === "KeyB") rider?.emergencyStop();
     if (["KeyQ", "KeyB", "KeyR", "KeyX", "Escape"].includes(event.code)) {
       interrupt();
       if (event.code === "Escape" || event.code === "KeyX") {
@@ -224,8 +301,9 @@ export async function enter(
       }
     }
   }
-  if (device) {
+  if (device || rider) {
     window.addEventListener("pagehide", interrupt);
+    if (livePanel) window.addEventListener("pagehide", endRider);
     if (emulate) {
       window.addEventListener("blur", interrupt);
       window.addEventListener("keydown", keyStop, true);
@@ -236,7 +314,9 @@ export async function enter(
   function dispose() {
     if (closed) return;
     closed = true;
+    window.removeEventListener("keydown", usbInput, true);
     clearTimeout(timeout);
+    clearInterval(renderMonitor);
     renderer.setAnimationLoop(null);
     for (const mesh of [overlay, picture, grid]) {
       mesh.geometry.dispose();
@@ -247,18 +327,22 @@ export async function enter(
     hud.dispose();
     feed.dispose();
     profiler?.close();
-    if (device) {
+    const ending = rider?.close();
+    if (device || rider) {
       window.removeEventListener("pagehide", interrupt);
+      window.removeEventListener("pagehide", endRider);
       window.removeEventListener("blur", interrupt);
       window.removeEventListener("keydown", keyStop, true);
       window.removeEventListener("keyup", keyStop, true);
       session.removeEventListener("inputsourceschange", interrupt);
-      void device.stop();
+      void device?.stop();
     }
     monitor?.close();
     training?.close();
     renderer.dispose();
-    onEnd(log.finish(), trial?.complete ?? false);
+    const finish = () => onEnd(log.finish(), trial?.complete ?? false);
+    if (livePanel && ending) void ending.then(finish, finish);
+    else finish();
   }
   session.addEventListener("end", () => queueMicrotask(dispose), {
     once: true,
@@ -267,6 +351,7 @@ export async function enter(
   function visibility(state: XRVisibilityState) {
     if (closed) return;
     const visible = state === "visible";
+    if (!visible && keys) return usbStop();
     if (!visible && !suspended) {
       suspended = true;
       hidden++;
@@ -278,7 +363,9 @@ export async function enter(
       baseDual = local?.dualStickSamples ?? 0;
       const source = training?.video ?? video;
       const quality = source.getVideoPlaybackQuality();
-      resumeFrame = training
+      lastImage = undefined;
+      imageAt = -Infinity;
+      resumeFrame = rider ? rider.frames : training
         ? training.frames
         : quality.totalVideoFrames - quality.droppedVideoFrames;
       timing?.resume(performance.now(), resumeFrame);
@@ -286,6 +373,11 @@ export async function enter(
       if (source.paused && source.srcObject) void source.play().catch(() => {});
     }
     trial?.visibility(state);
+    if (!visible) {
+      touch?.reset();
+      if (livePanel && (panelState?.state === "armed" || panelState?.state === "arming")) endRider();
+      else rider?.release();
+    }
     if (!visible) probe?.sample({}, "STOP · ukrycie XR");
     log.save(visible ? "visible" : "hidden");
     check.sample(0, undefined, false);
@@ -303,6 +395,7 @@ export async function enter(
     let rendered = false;
     let exiting = false;
     if (closed) return;
+    void rider?.start();
     renderer.setAnimationLoop((time, frame) => {
       if (!frame || closed) return;
       const space = renderer.xr.getReferenceSpace();
@@ -312,7 +405,7 @@ export async function enter(
         wakeAt = 0;
         visibility("visible");
       }
-      const input = !pose || suspended || session.visibilityState !== "visible"
+      const nativeInput = !pose || suspended || session.visibilityState !== "visible"
         ? {} : bench && trial ? benchHands(trial.passed)
         : hands(session.inputSources, (source) => {
               const grip = frame.getPose(
@@ -322,6 +415,11 @@ export async function enter(
               if (grip) grips[source.handedness] = grip.transform.position;
               return !!grip;
             });
+      const nowUSB = performance.now();
+      if (keys && (keys.expired(nowUSB) || nativeInput.right?.buttons[5]?.pressed ||
+          nativeInput.left?.buttons[4]?.pressed || (!pose && rider?.permitted))) return usbStop();
+      const input = keys ? (pose && !suspended && session.visibilityState === "visible"
+        ? keys.read(nowUSB) : {}) : nativeInput;
       if (exercise?.faults.has("Digit2")) delete input.right;
       display?.(input);
       for (const side of ["left", "right"] as const)
@@ -329,7 +427,7 @@ export async function enter(
           input[side],
           grips[side],
           pose?.transform,
-          device ? "teleop" : training ? sim.robot : undefined,
+          device ? "teleop" : livePanel ? "rider-live" : rider ? "rider-demo" : training ? sim.robot : undefined,
         );
       if (pose) {
         const { orientation: q, position: p } = pose.transform;
@@ -345,6 +443,7 @@ export async function enter(
       if (exiting) return;
       if (input.left?.buttons[4]?.pressed) {
         exiting = true;
+        rider?.close();
         probe?.sample(input, "STOP · X / wyjście");
         monitor?.tick("stop");
         if (emulate)
@@ -357,7 +456,11 @@ export async function enter(
       const seconds = previous ? (time - previous) / 1000 : 1;
       if (exercise && guard) {
         // Faults affect the virtual gate only. Never count synthetic frames as video.
-        if (training)
+        if (rider) {
+          const fresh = rider.connected && !suspended && rider.frames !== resumeFrame;
+          if (fresh && frameNumber !== rider.frames) feed.needsUpdate = true;
+          frameNumber = fresh ? rider.frames : undefined;
+        } else if (training)
           frameNumber =
             suspended || training.frames === resumeFrame
               ? undefined
@@ -373,6 +476,14 @@ export async function enter(
           frameNumber =
             suspended || delivered === resumeFrame ? undefined : delivered;
         }
+        if (frameNumber && frameNumber !== lastImage) {
+          lastImage = frameNumber;
+          imageAt = time;
+        }
+        // A brief video callback gap can reuse only the remaining lifetime
+        // of a previously decoded frame. Never advance the frame counter.
+        const recentImage = !!device && time >= imageAt && time - imageAt < 300;
+        const observedFrame = frameNumber ?? (recentImage ? lastImage : undefined);
         const selected = picker?.update(
           input,
           sim.robot,
@@ -388,18 +499,27 @@ export async function enter(
             seconds,
             {
               time,
-              frame: frameNumber,
+              frame: observedFrame,
               connected:
                 !exercise.faults.has("Digit3") &&
-                (training ? training.connected : live()),
+                !suspended && !document.hidden && session.visibilityState === "visible" &&
+                (rider ? !rider.error : training ? training.connected : directSight || recentImage || live()),
             },
-            !monitor || (permitted && monitor.permitted),
+            rider ? rider.permitted && !touch?.blocked : !monitor || (permitted && monitor.permitted),
           );
         timing?.sample(performance.now(), training?.frames);
-        device?.sample(sim, input, frameNumber);
+        device?.sample(sim, input, observedFrame);
         const result = superviseFrame(sim, monitor);
         permitted = result.permitted;
-        let status = result.status;
+        const neutral = guard.neutral && frameNumber !== undefined &&
+          !stick(input.left).some(Boolean) && !stick(input.right).some(Boolean);
+        let status = rider ? rider.update(sim, input) : result.status;
+        if (touch && !rider?.error && panelState?.state !== "closed") {
+          const hint = touch.update(panelState, input, time, neutral);
+          if (hint && !status.startsWith("STOP")) status = hint;
+        } else if (livePanel && panelState?.state === "closed" && !rider?.error) {
+          status = "STOP · sesja zamknięta · wyjdź przez X";
+        }
         if (device && monitor) {
           if (device.error) status = device.error;
           else if (permitted) status = device.text.driving + " · " + device.accepted + "/40";
@@ -410,6 +530,23 @@ export async function enter(
           }
           else if (status === "STOP · przycisk") status = input.right?.buttons[5]?.pressed ? "STOP · B" : "STOP · A";
         }
+        if (direct === "pc" || (device && inputMode === "keyboard")) {
+          status = status.replace("prawy spust to gaz", "U i kierunek W/S lub ←/→")
+            .replace("dodaj gaz", "dodaj gaz klawiszem U")
+            .replace("puść gaz i wycentruj drążki", "puść klawisze jazdy")
+            .replace("Wycentruj drążki", "Puść klawisze kierunku");
+        }
+        if (keys) {
+          if (!rider?.frames && !rider?.error) status = "Czekam na obraz Rider-Pi";
+          status = status.replace("Pokaż oba kontrolery Touch", "Czekam na klawiaturę")
+            .replace("oba boczne chwyty", "SPACJĘ").replace("oba chwyty", "SPACJĘ")
+            .replace("Puść chwyty i spusty · wycentruj drążki", "Puść SPACJĘ")
+            .replace("prawy spust to gaz", "użyj jednej strzałki");
+        }
+        if (inputMode === "touch" && (device || livePanel) &&
+            (status === "STOP · brak kontrolera" || status === "Pokaż oba kontrolery Touch")) {
+          status = touchLoss(input) || status;
+        }
         if (probe && !suspended) {
           const active = stick(input.left).some(Boolean);
           let reason = status;
@@ -417,13 +554,8 @@ export async function enter(
             reason = "STOP · " + monitor.diagnostic;
           if (monitor && reason === "Czekam na nadzór serwera")
             reason = "Nadzór · " + monitor.diagnostic;
-          if (reason === "STOP · brak kontrolera")
-            reason =
-              !input.left && !input.right
-                ? "STOP · brak obu Touch"
-                : input.left
-                  ? "STOP · brak prawego Touch"
-                  : "STOP · brak lewego Touch";
+          if (reason === "STOP · brak kontrolera" && inputMode === "touch")
+            reason = touchLoss(input) || reason;
           if (reason === "STOP · przycisk")
             reason = input.right?.buttons[5]?.pressed
               ? "STOP · B"
@@ -434,9 +566,13 @@ export async function enter(
             active && stick(input.right).some(Boolean),
           );
         }
+        if (directSight && (!frameNumber || time - imageAt >= 300) &&
+            !rider?.error && !device?.error && !status.startsWith("STOP")) {
+          status = "Brak obrazu · " + status;
+        }
         if (status !== lastStatus) {
           lastStatus = status;
-          exercise.report(status, device?.error);
+          exercise.report(keys ? "USB · " + status : status, rider?.error || device?.error);
         }
       } else sim.step(input, seconds);
       check.movement ||= sim.moving;
@@ -464,7 +600,7 @@ export async function enter(
           stick(input.left).some(Boolean) && stick(input.right).some(Boolean);
         const cameraVisible = check.sample(
           time,
-          quality
+          livePanel ? frameNumber : quality
             ? quality.totalVideoFrames - quality.droppedVideoFrames
             : undefined,
           !!input.left && !!input.right,
@@ -479,7 +615,7 @@ export async function enter(
               sim.moving,
               bothSticks,
             )
-          : cameraVisible;
+          : cameraVisible && (!device || time - imageAt < 300);
       }
       if (trial && !suspended) {
         const [lx, ly] = stick(input.left),
@@ -500,7 +636,7 @@ export async function enter(
         if (endurance) exercise?.countdown?.(trial.secondsLeft(time));
       }
       if (redraw) {
-        if (local && time - lastStats >= 500) {
+        if (measurements && time - lastStats >= 500) {
           exercise?.stats(stats());
           lastStats = time;
         }
@@ -530,11 +666,22 @@ export async function enter(
           sample,
           trial?.snapshot(),
           device,
+          !!rider,
+          !!livePanel,
+          inputMode,
         );
         hud.needsUpdate = true;
         lastHUD = time;
       }
       renderer.render(scene, camera);
+      if (livePanel && pose && session.visibilityState === "visible") {
+        lastRender = performance.now();
+        rider?.rendered(picture.visible ? frameNumber : undefined);
+        if (stalled) {
+          stalled = false;
+          lastStatus = "";
+        }
+      }
       if (!rendered && pose && session.visibilityState === "visible") {
         rendered = true;
         trace("frame");

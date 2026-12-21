@@ -108,6 +108,8 @@ try {
       route.request().isNavigationRequest()
     )
       return route.fulfill({ contentType: "text/html", body: "<main></main>" });
+    if (route.request().url().endsWith("/api/loona/v1/reservation") && route.request().method() === "GET")
+      return route.fulfill({ json: { phase: "reserved" } });
     faults.push(route.request().url());
     return route.abort();
   });
@@ -145,10 +147,11 @@ try {
     live = "●   NA ŻYWO",
     lost = "○   BRAK WIDEO",
     locked = "STOP · puść gaz i wycentruj drążki";
-  await button("Włącz kamerę Loony").click();
+  await button("Loona · panel sterowania").click();
   await page.waitForFunction(
     () => window.camera?.video.getVideoPlaybackQuality().totalVideoFrames > 3,
   );
+  await page.locator('[data-xr-mode="simulation"]').click();
   await page.getByRole("button", { name: /^(Symulacja · )?Wejdź do VR$/ }).click();
   const drive = async () => {
     await page.evaluate(() => {
@@ -157,7 +160,7 @@ try {
       left.updateAxes("thumbstick", 0, 0);
       right.updateAxes("thumbstick", 0, 0);
     });
-    await wait(live, still, ready, "L  OK", "R  OK");
+    await wait(live, still, ready, "X/Y · OK", "A/B · OK");
     await page.evaluate(() => window.hold());
     await wait(live, moving);
   };
@@ -187,13 +190,13 @@ try {
       live,
       still,
       "STOP · brak kontrolera",
-      side === "left" ? "L  —" : "R  —",
+      side === "left" ? "X/Y · brak" : "A/B · brak",
     );
     await page.evaluate((hand) => {
       window.device.controllers[hand].connected = true;
       window.hold();
     }, side);
-    await wait(live, still, locked, "L  OK", "R  OK");
+    await wait(live, still, locked, "X/Y · OK", "A/B · OK");
     console.log("Touch loss and restart lock", side);
   }
   await drive();

@@ -27,7 +27,7 @@ export function projectCommand(sim: Simulator): Projection {
     display: { ok: false, request: "Blokada XR", response: reason },
   });
   if (moving && (!sim.ready || !sim.requested || neutral || headActive))
-    return blocked("Brak zgody na ruch");
+    return blocked("Niespójne dane sterowania");
   if (neutral && !headActive)
     return { robot, kind: "idle", display: { ok: true, request: "Postój", response: "Bez żądania" } };
   if (neutral && robot !== "loona") return blocked("Ten profil nie steruje głową");

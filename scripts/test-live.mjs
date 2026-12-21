@@ -175,7 +175,7 @@ async function run() {
     }
     if (timing) await page.addInitScript(installProbe);
     await page.goto(origin + "/xr");
-    await enter.waitFor();
+    await button("Loona · panel sterowania").waitFor();
     try {
       if (timing) await page.evaluate(() => window.phase4.arm());
       const opening = page.waitForResponse(
@@ -183,7 +183,7 @@ async function run() {
           r.url() === origin + "/api/loona/v1/media" &&
           r.request().method() === "POST",
       );
-      await button("Włącz kamerę Loony").click();
+      await button("Loona · panel sterowania").click();
       const responseMedia = await opening;
       report.mediaHTTP = responseMedia.status();
       if (report.mediaHTTP === 409) {
@@ -198,8 +198,9 @@ async function run() {
         "Kamera HTTP " + report.mediaHTTP,
       );
       await advance(5);
+      await page.locator('[data-xr-mode="simulation"]').click();
       if (shadow)
-        await page.getByRole("checkbox", { name: /Test zabezpieczeń/ }).check();
+        await page.getByRole("button", { name: /Test zabezpieczeń/ }).click();
       if (extended) {
         report.optical = await optical(page);
         console.log("optical", report.optical);

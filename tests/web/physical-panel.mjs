@@ -69,12 +69,20 @@ const { outputFiles } = await build({
 const browser = await chromium.launch({args:["--enable-unsafe-swiftshader"]});
 try {
   for (const headset of [false, true]) {
-    const page = await browser.newPage({serviceWorkers:"block", viewport:{width:640, height:480}});
+    const page = await browser.newPage({serviceWorkers:"block", ...(headset ? {userAgent:"Mozilla/5.0 (Quest 3) OculusBrowser/40.0"} : {}), viewport:{width:640, height:480}});
     const calls = [];
     let reject = false;
+    let pilot = "available", reservations = 0;
     page.setDefaultTimeout(7500);
     await page.route("**/*", route => {
       const req = route.request();
+      if (req.url().endsWith("/api/loona/v1/reservation")) {
+        if (req.method() === "POST") {
+          reservations++;
+          pilot = "reserving";
+        } else if (pilot === "reserving") pilot = "reserved";
+        return route.fulfill({ json: { phase: pilot } });
+      }
       if (req.url().endsWith("/teleop")) {
         const body = req.postDataJSON();
         calls.push(body);
@@ -108,13 +116,27 @@ try {
     });
     await page.addScriptTag({content:outputFiles[0].text});
     const button = name => page.getByRole("button", {name, exact:true});
+    const preview = page.locator("[data-loona-preview]:enabled");
+    await preview.waitFor();
+    await preview.evaluate(b => b.click());
+    await delay(80);
+    assert.equal(reservations, 0, "programmatic clicks cannot reserve a pilot");
+    pilot = "other";
+    await preview.click();
+    await page.getByText(/Pilot Loony zajęty/).first().waitFor();
+    pilot = "lost";
+    await preview.click();
+    await page.getByText(/Pilot Loony niedostępny/).first().waitFor();
+    assert.equal(reservations, 0, "no takeover or renewal");
+    assert.equal(await page.locator("[data-xr-physical]").count(), 0);
+    pilot = "available";
     await page.evaluate(() => { window.pendingClose = true; });
-    await button("Włącz kamerę Loony").click();
+    await button("Loona · panel sterowania").click();
     await page.getByText(/Loona nie potwierdziła zamknięcia/).first().waitFor();
     assert.equal(await page.getByRole("button", {name:/Steruj Looną/}).count(), 0);
     assert.deepEqual(calls, []);
     await page.evaluate(() => { window.pendingClose = false; });
-    await button("Włącz kamerę Loony").click();
+    await button("Loona · panel sterowania").click();
     await page.waitForFunction(() => document.querySelector("video")?.readyState >= 2);
     const drive = button(headset ? "Steruj Looną w VR" : "Steruj Looną z PC");
     async function exitKeyboard() {
@@ -127,7 +149,10 @@ try {
     await drive.evaluate(b => b.click());
     await delay(80);
     assert.equal(calls.length, 0);
+    if (!headset) await page.locator("[data-xr-sight]").selectOption("direct");
+    assert.equal(reservations, 1);
     await drive.click();
+    if (headset) await page.locator('[data-xr-state="immersive"][data-xr-input="touch"]').waitFor();
     // Allow software WebGL to warm up before the first non-neutral input.
     await until(c => c?.token === "fixture" && c.frame >= 25);
     if (headset) {
@@ -141,20 +166,32 @@ try {
       await page.keyboard.down("m");
       await until(c => c?.head === 400);
       await page.keyboard.up("m");
-      // Wait for a neutral sample after centering, then let the pilot see throttle
-      // before applying direction. Keyboard events can span different XR frames.
+      // Keyboard events may span multiple XR frames. Direction alone must never drive.
       await until(c => c?.intent === "neutral" && c.head === undefined && c.token === "fixture");
       await page.locator("[data-xr-gate]").filter({hasText:"Gotowy"}).waitFor();
-      await page.keyboard.down("u");
-      await until(c => c?.intent === "hold");
       await page.keyboard.down("w");
+      await page.locator("[data-xr-gate]").filter({hasText:"Kierunek wybrany"}).waitFor();
+      assert(!calls.some(c => c?.intent === "move"));
+      await page.keyboard.down("u");
       await until(c => c?.speed === 40);
       await page.locator("[data-xr-gate]").filter({hasText:"Pilot przyjął ruch · 40/40"}).waitFor();
+      const releasedAt = calls.length;
+      await page.keyboard.up("u");
+      await page.keyboard.down("u"); // W is still held
+      await until(c => c?.speed === 40 && calls.slice(releasedAt).includes("stop"));
+      const begin = calls.length;
+      await page.evaluate(() => document.querySelector("video").pause());
+      await delay(800);
+      const during = calls.slice(begin);
+      assert(during.length >= 3 && during.every(c => c.intent === "move" && c.observation === "direct"));
+      assert.equal(during.at(-1).frame, during.at(-2).frame);
+      await page.locator("[data-xr-gate]").filter({hasText:"Brak obrazu"}).waitFor();
       await page.keyboard.down("q");
       await until(c => c === "stop");
       await page.keyboard.up("q");
       await delay(300);
       assert.equal(calls.at(-1), "stop");
+      await page.evaluate(() => document.querySelector("video").play());
       await exitKeyboard();
     }
     await drive.waitFor();
@@ -165,6 +202,7 @@ try {
     if (!headset) {
       await page.keyboard.up("u");
       await page.keyboard.up("w");
+      await page.locator('[data-xr-mode="simulation"]').click();
       await button("Symulacja · Uruchom emulator Quest 3").click();
       await button("Wyjdź z VR").waitFor();
       await page.keyboard.down("u");
@@ -172,9 +210,11 @@ try {
       await delay(300);
       await page.keyboard.up("u");
       await page.keyboard.up("w");
-      await exitKeyboard();
+      await page.keyboard.press("Escape", {delay:180});
+      await page.locator('[data-xr-mode="physical"]').click();
       await drive.waitFor();
       assert.equal(calls.length, count);
+      assert.equal(await page.locator("[data-xr-sight]").inputValue(), "camera");
       reject = true;
       await drive.click();
       await page.locator("[data-xr-gate]").filter({hasText:/rezerwację pilota.*HTTP 409/}).waitFor();
@@ -218,6 +258,9 @@ async function driveCourse(page, calls, until) {
     assert.ok(!segment.slice(stop + 1, first).some(c => c.intent === "move"));
   }
 
+  await touch({y:-1, gas:0});
+  await delay(240);
+  assert(!calls.some(c => c?.intent === "move"));
   await touch({y:-1});
   await until(c => c?.direction === "forward" && c.speed === 20);
   const start = calls.length - 1;
@@ -241,6 +284,8 @@ async function driveCourse(page, calls, until) {
   assert.ok(calls.at(-1).steer < 0);
   await touch({x:.7, y:1});
   await until(c => c?.direction === "backward" && c.steer > 0);
+  await touch({y:1, turn:-1});
+  await until(c => c?.direction === "backward" && !c.steer);
   await change({turn:-1}, "left");
   await change({turn:1}, "right");
   await touch({turn:1, brake:1});
@@ -255,7 +300,14 @@ async function driveCourse(page, calls, until) {
   await page.waitForFunction(() => window.hud["90,960"]?.includes("Gotowy"));
   await touch({y:-1});
   await until(c => c?.direction === "forward");
+  const releasedAt = calls.length;
   await touch({gas:0, y:-1});
+  await until(c => c?.intent === "neutral" && c.token && calls.slice(releasedAt).includes("stop"));
+  const stopped = calls.slice(releasedAt);
+  assert(!stopped.slice(stopped.indexOf("stop") + 1).some(c => c.intent === "move"));
+  await touch({y:-1});
+  await until(c => c?.direction === "forward");
+  await touch({brake:1, gas:0});
   await until(c => c === "stop");
   console.log("OK reverse arcs, both pivots, brake interlock, neutral rearm and throttle release");
 }

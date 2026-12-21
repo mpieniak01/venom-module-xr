@@ -19,7 +19,7 @@ const fixtures = [
   [0, 1, "right"],
 ] as const;
 
-test("Rider demo uses one manual direction and device settings", () => {
+test("Rider demo uses analog axes and device settings", () => {
   for (const [speed, spin, direction] of fixtures) {
     const input = { ...drive, speed, spin };
     const sample = riderFixture(input);
@@ -29,21 +29,19 @@ test("Rider demo uses one manual direction and device settings", () => {
       direction,
       mode: "hold",
       device_settings: true,
+      analog: { vx: speed, yaw: spin },
       ...(spin ? { turn_mode: "in_place" } : {}),
     });
     assert.equal(sample.data?.ack.physical_completion, "not_applicable");
     assert.equal(previewRider(input).ok, true);
     assert.match(previewRider(input).request, new RegExp(direction));
   }
-  assert.deepEqual(
-    riderFixture({ ...drive, speed: 0.35 }),
-    riderFixture(drive),
-  );
+  assert.deepEqual(acceptedBody({ ...drive, speed: -0.35, spin: 0.2 }).analog, { vx: -0.35, yaw: 0.2 });
 });
 
 test("Rider rejects unsupported motion without guessing an alternative", () => {
   for (const input of [
-    { spin: 1 },
+    { spin: 1.01 },
     { pitch: 1 },
     { speed: 0 },
     { speed: NaN },
@@ -102,19 +100,23 @@ test(
     const bodies = fixtures.map(([speed, spin]) =>
       acceptedBody({ ...drive, speed, spin }),
     );
+    bodies.push(acceptedBody({ ...drive, speed: -0.35, spin: 0.2 }));
     bodies.push(acceptedBody({ ...idle, stop: true }));
     const validation = spawnSync(
       existsSync(python) ? ".venv/bin/python" : "python3",
       [
         "-c",
         `
-import json, runpy, sys
-Command = runpy.run_path(sys.argv[1])["Command"]
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from venom_module_rider.api.schemas import Command
 for body in json.load(sys.stdin):
+    if "analog" in body:
+        body["panel_id"] = "xr-offline-fixture"
     command = Command.model_validate(body)
     assert command.model_dump(exclude_unset=True) == body
 `,
-        fileURLToPath(new URL("venom_module_rider/api/schemas.py", rider)),
+        fileURLToPath(rider),
       ],
       { cwd: root, input: JSON.stringify(bodies), encoding: "utf8" },
     );

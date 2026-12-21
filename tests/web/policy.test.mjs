@@ -46,11 +46,13 @@ test("4B browser allows XR, assets and Loona video only", () => {
     ["GET", "/api/v1/rider/status"],
     ["POST", "/api/loona/v1/movements"],
     ["DELETE", "/api/loona/v1/reservation"],
-    ["GET", "/api/loona/v1/reservation"],
+    ["POST", "/api/loona/v1/reservation"],
     ["POST", "/xr"],
     ["POST", "/_next/anything"],
   ])
     assert.equal(liveRequestAllowed(method, path, "", false), false);
+  assert(liveRequestAllowed("GET", "/api/loona/v1/reservation", "", false));
+  assert(!liveRequestAllowed("GET", "/api/loona/v1/reservation", "?other", false));
   assert(liveRequestAllowed("GET", "/xr", "", false));
   assert(liveRequestAllowed("GET", "/_next/static/main.js", "?v=1", false));
   assert(liveRequestAllowed("POST", "/xr", "", true));

@@ -14,6 +14,7 @@ type Intent =
       action: "move";
       device_settings: true;
       mode: "hold";
+      analog: { vx: number; yaw: number };
     } & (
       | { direction: "forward" | "backward" }
       | { direction: "left" | "right"; turn_mode: "in_place" }
@@ -49,9 +50,8 @@ export function riderFixture(input: Input, inPlaceVersion = 1): Sample {
     return { error: "Nieprawidłowe dane ruchu" };
   if (pitch !== 0) return { error: "Ten profil nie steruje głową" };
   if (!moving) return { idle: true };
-  if (speed && spin) return { error: "Wybierz jazdę albo obrót w miejscu" };
   if (!speed && !spin) return { error: "Brak kierunku ruchu" };
-  const hold = { action: "move", mode: "hold", device_settings: true } as const;
+  const hold = { action: "move", mode: "hold", device_settings: true, analog: { vx: speed, yaw: spin } } as const;
   if (speed)
     return accept({ ...hold, direction: speed > 0 ? "forward" : "backward" });
   if (inPlaceVersion !== 1) return { error: "in_place_turn_unsupported" };
@@ -84,6 +84,7 @@ export function formatRider(_input: Input, sample: Sample): {
           body.mode,
           body.direction,
           "turn_mode" in body ? body.turn_mode : "",
+          `${Math.round(body.analog.vx * 100)}% / ${Math.round(body.analog.yaw * 100)}%`,
         ]
           .join(" ")
           .trim();

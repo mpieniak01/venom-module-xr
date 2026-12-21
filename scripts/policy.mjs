@@ -17,6 +17,7 @@ export function allowed(method, url) {
 
 // Only for the opt-in Playwright test. The browser context checks origin first.
 export function liveRequestAllowed(method, path, search, serverAction) {
+  if (path === "/api/loona/v1/reservation") return method === "GET" && !search;
   if (path === "/xr/telemetry" || path === "/xr/supervision")
     return method === "POST" && !search;
   if (path === "/xr")

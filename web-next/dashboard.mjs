@@ -1,4 +1,4 @@
-import { open, readdir } from "node:fs/promises";
+import { open, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { valid, validEntry } from "./records.mjs";
@@ -57,7 +57,7 @@ export async function readDashboard(
         if (
           entry
             ? !validEntry(v) ||
-              ["camera", "outside", "pointer", "cancel"].includes(v.stage)
+              (v.target !== "rider-live" && ["camera", "outside", "pointer", "cancel"].includes(v.stage))
             : !valid(v)
         )
           continue;
@@ -88,9 +88,16 @@ export async function readDashboard(
         stop,
       } = v;
       target[field] = entry
-        ? { received, stage, error }
+        ? { received, stage, error, focus: v.focus, visible: v.visible,
+            ...(v.target === "rider-live" ? { rider: true } : {}) }
         : {
             received,
+            ...(v.loona ? { loona: v.loona } : {}),
+            ...(v.resume ? { resume: v.resume } : {}),
+            ...(v.usbKeys ? { usbKeys: true } : {}),
+            ...(v.riderVideo ? { riderVideo: v.riderVideo } : {}),
+            ...(v.riderAck ? { riderAck: v.riderAck } : {}),
+            ...(v.riderHolds !== undefined ? { riderHolds: v.riderHolds } : {}),
             ...(v.trial ? { trial: v.trial } : {}),
             ...(v.touch ? { touch: v.touch } : {}),
             ...(v.training ? { training: v.training } : {}),
@@ -107,6 +114,15 @@ export async function readDashboard(
             stop,
           };
     }
+  }
+  if (files.includes("quest-usb.json")) {
+    try {
+      const { state, received } = JSON.parse(await readFile(join(dir, "quest-usb.json"), "utf8"));
+      const age = Date.now() - Date.parse(received);
+      if (age >= 0 && age < 8000 &&
+        ["standby", "mounted", "browser", "link", "unmounted", "override", "unknown", "unavailable"].includes(state))
+        Object.assign(result.quest, { usb: state, usbReceived: received });
+    } catch { /* Optional local reader. A missing sample says nothing about power. */ }
   }
   return result;
 }

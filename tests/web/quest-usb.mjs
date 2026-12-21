@@ -248,7 +248,9 @@ async function withRelay(test) {
   }
 }
 
-async function main() {
+export { run, withHeadset, checkFocus };
+
+export function requireStandby() {
   if (!/^[a-zA-Z0-9_-]+$/.test(serial ?? "") ||
       run("shell", "getprop ro.product.model") !== "Quest 3" ||
       !/USB powered: true/.test(run("shell", "dumpsys battery")))
@@ -256,6 +258,10 @@ async function main() {
   const before = power();
   if (before.proximity !== "DISABLED" || before.state !== "STANDBY")
     throw Error("Wymagany Quest w czuwaniu bez aktywnej automatyzacji");
+}
+
+async function main() {
+  requireStandby();
   if (new Date(Date.now() + 200000).getUTCDate() !== new Date().getUTCDate())
     throw Error("Ponów po północy UTC, aby zachować jeden plik pomiarowy");
   const check = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: "error" });

@@ -30,7 +30,7 @@ export function createGuide(scene: THREE.Scene, side: "left" | "right") {
   const teal = "#61f1cf",
     amber = "#ffcc75",
     dim = "#9eb4c9";
-  function paint(pad: Pad, robot?: Robot | "teleop") {
+  function paint(pad: Pad, robot?: Robot | "teleop" | "rider-demo" | "rider-live") {
     const [x, y] = stick(pad);
     const states = Array.from({ length: 6 }, (_, i) =>
       pad.buttons[i]?.pressed ? 2 : pad.buttons[i]?.touched ? 1 : 0,
@@ -101,9 +101,9 @@ export function createGuide(scene: THREE.Scene, side: "left" | "right") {
       text((left ? "XY" : "AB")[i - 4], bx, by + 12, 36, "#071625");
     }
     const hint =
-      robot === "rider"
+      robot === "rider" || robot === "rider-demo" || robot === "rider-live"
         ? left
-          ? "↕ przód / tył"
+          ? "↕ jazda   ↗ łuki"
           : "↔ obrót w miejscu"
         : robot === "teleop"
           ? left
@@ -113,7 +113,7 @@ export function createGuide(scene: THREE.Scene, side: "left" | "right") {
             ? robot === "loona" ? "↕ przód / tył" : "↕ przód / tył   ↔ skręt"
             : "↕ głowa   ↔ obrót w miejscu";
     text(
-      robot !== "rider" && !left && states[3] === 2
+      robot !== "rider" && robot !== "rider-demo" && robot !== "rider-live" && !left && states[3] === 2
         ? "Klik · centruj głowę"
         : hint,
       256,
@@ -124,13 +124,15 @@ export function createGuide(scene: THREE.Scene, side: "left" | "right") {
     text(
       pressure
         ? (left ? "Hamulec" : "Gaz") + " · " + pressure + "%"
-        : states[1]
+        : robot === "rider-live"
+          ? (left ? "X  Wyjście   ·   Hamulec" : "B  STOP   ·   Gaz")
+          : states[1]
           ? "Chwyt · bez funkcji"
           : left
-            ? robot && robot !== "teleop"
+            ? robot && robot !== "teleop" && robot !== "rider-demo"
               ? "Klik  Profil    X  Wyjście"
               : "X  Wyjście     Y  Wolny"
-            : robot === "rider"
+            : robot === "rider" || robot === "rider-demo"
               ? "A  Reset    B  Stop"
               : robot === "teleop"
                 ? "Klik  Centruj   A / B  Stop"
@@ -147,7 +149,7 @@ export function createGuide(scene: THREE.Scene, side: "left" | "right") {
       pad: Pad | undefined,
       p: DOMPointReadOnly | undefined,
       viewer: XRRigidTransform | undefined,
-      robot?: Robot | "teleop",
+      robot?: Robot | "teleop" | "rider-demo" | "rider-live",
     ) {
       const threshold = sprite.visible ? 0.64 : 0.56;
       sprite.visible = false;

@@ -167,7 +167,7 @@ export function TouchView({
             <div style={{ textAlign: "center", fontWeight: 600 }}>
               {robot === "rider" || robot === "loona"
                 ? left
-                  ? "W/S przód i tył"
+                  ? robot === "rider" ? "W/S jazda · A/D łuki" : "W/S przód i tył"
                   : robot === "rider"
                     ? "↔ obrót w miejscu"
                     : "↕ głowa · ↔ skręt"
