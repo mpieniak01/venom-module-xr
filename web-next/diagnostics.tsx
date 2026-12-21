@@ -40,7 +40,7 @@ function TouchDetails({
                 "L klik",
                 "X",
                 "Y",
-                active ? "P gaz" : "P spust",
+                active ? "P przyspieszenie" : "P spust",
                 "P chwyt",
                 "P klik",
                 "A",
@@ -100,7 +100,7 @@ function TouchDetails({
                 {[
                   "Oś X",
                   "Oś Y",
-                  !active ? "Spust" : left ? "Hamulec" : "Gaz",
+                  !active ? "Spust" : left ? "Hamulec" : "Przyspieszenie",
                   "Chwyt",
                 ].map((label, i) => (
                   <div key={label}>
@@ -112,7 +112,7 @@ function TouchDetails({
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
               {[
-                !active ? "Spust" : left ? "Hamulec" : "Gaz",
+                !active ? "Spust" : left ? "Hamulec" : "Przyspieszenie",
                 "Chwyt",
                 "Klik",
                 left ? "X" : "A",

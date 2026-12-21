@@ -1,11 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="pl.venom.xr"
-    android:versionCode="1" android:versionName="1.0">
+    android:versionCode="3" android:versionName="1.2">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+    <uses-permission android:name="horizonos.permission.HEADSET_CAMERA"/>
+    <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
     <queries><package android:name="com.oculus.browser"/></queries>
     <application android:label="Venom XR" android:allowBackup="false"
         android:icon="@drawable/icon" android:theme="@android:style/Theme.Material.NoActionBar"
@@ -17,6 +19,7 @@
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity>
+        <activity android:name=".VisionActivity" android:exported="false"/>
         <service android:name=".Bridge" android:exported="false"
             android:foregroundServiceType="connectedDevice"/>
     </application>

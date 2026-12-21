@@ -17,13 +17,13 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           repository: mpieniak01/venom-module-loona
-          ref: a772d933791060c5bb1039a4a65ba35d9d0e49b4
+          ref: b78ae656bfbbd3e1856f1f6ad3426feb94dc8537
           path: venom-module-loona
           persist-credentials: false
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           repository: mpieniak01/Venom
-          ref: 962c4c9bb873664ec8905ff46c25273aee7717f9
+          ref: b7797d605b0029b31d56c5426cb043997b1cc8c3
           path: host
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -33,6 +33,8 @@ jobs:
         with:
           python-version: "3.14"
       - run: npm install --no-save --ignore-scripts typescript@5 @types/react@19 @types/react-dom@19 react@19 react-dom@19 three@0.184 @types/three@0.184 @types/webxr esbuild@0.28 iwer@2.9.2 playwright@1.64.1
+      - name: Share XR dependencies with host imports
+        run: ln -s "$GITHUB_WORKSPACE/venom-module-xr/node_modules" "$GITHUB_WORKSPACE/host/web-next/node_modules"
       - name: Install pinned pilot and host test dependencies
         run: |
           python -m pip install . ../venom-module-loona \
@@ -49,8 +51,9 @@ jobs:
       - name: Verify the headset loopback relay offline
         run: |
           mkdir -p build/quest/tests
-          javac -d build/quest/tests quest/src/Relay.java quest/tests/RelayTest.java
+          javac -d build/quest/tests quest/src/Relay.java quest/src/Stereo.java quest/tests/RelayTest.java quest/tests/StereoTest.java
           java -cp build/quest/tests pl.venom.xr.RelayTest
+          java -cp build/quest/tests pl.venom.xr.StereoTest
       - run: node_modules/.bin/tsc -p tsconfig.json
       - run: node --experimental-strip-types --test tests/web/*.test.*
       - run: node_modules/.bin/playwright install --with-deps chromium --only-shell

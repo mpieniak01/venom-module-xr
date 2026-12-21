@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  driveScale,
   ProfilePicker,
   SafetyGate,
   Simulator,
@@ -73,7 +74,7 @@ for (const robot of ["loona", "rider"] as const) {
       step();
       step(true);
       assert.ok(sim.moving);
-      step(); // throttle release stops immediately
+      step(); // centering stops immediately
     }
   });
 }
@@ -103,6 +104,7 @@ test("head tilt without gas, click and A reset", () => {
   const tilt = (v: number) => {
     for (let i = 0; i < 20; i++) s.step({ left: pad(), right: pad(0, v) }, 0.1);
   };
+  s.step({ left: pad(), right: pad() }, 0.1);
   tilt(-1);
   assert.equal(s.pitch, 30);
   s.step({ left: pad(), right: pad(0, 0, 3) }, 0.1);
@@ -128,10 +130,12 @@ test("analog drive, curve, reverse, isolated pivot and brake priority", () => {
   assert.equal(s.speed, 0.5);
   assert(s.heading > 0);
   step(pad(0, 1), pivot);
+  assert(!s.moving);
+  step(pad(0, 1), pivot);
   assert(s.speed < 0);
   assert.equal(s.spin, 0);
   step(pad(), pivot);
-  assert.equal(s.spin, 1);
+  assert.equal(s.spin, 0.5);
   step(pad(), gas);
   step(pad(), pivot);
   assert.equal(s.speed, 0);
@@ -142,40 +146,98 @@ test("analog drive, curve, reverse, isolated pivot and brake priority", () => {
   assert(!s.moving);
   step();
   step(pad(), pad(-1));
-  assert(!s.moving);
+  assert(s.moving && s.spin < 0);
   step();
   step(pad(), pad(-1, 0, 0));
   assert(s.spin < 0);
 });
 
+test("boost deadzone, half travel, bounds and monotonicity", () => {
+  for (const bad of [NaN, Infinity, -1, 1.01]) assert.equal(driveScale(bad), 0);
+  assert.equal(driveScale(0), 0.6);
+  assert.equal(driveScale(0.1), 0.6);
+  assert.equal(driveScale(0.5), 0.8);
+  assert.equal(driveScale(1), 1);
+  for (let i = 1; i <= 100; i++)
+    assert(driveScale(i / 100) >= driveScale((i - 1) / 100));
+});
+
 for (const robot of ["sim", "rider", "loona"] as const) {
-  test(robot + " · either order, repeated throttle, overlapping sticks and instant reversal", () => {
+  test(robot + " · stick drives, boost is optional, reversal passes through zero", () => {
     const sim = new Simulator();
     sim.select(robot);
     sim.continuousSteering = robot === "loona";
-    const step = (left = pad(), right = pad()) => {
-      sim.step({ left, right }, 0.02);
+    const step = (left = pad(), right = pad(), frames = 1) => {
+      for (let i = 0; i < frames; i++) sim.step({ left, right }, 0.02);
       return [sim.speed, sim.spin];
     };
     const forward = pad(0, -1), reverse = pad(0, 1);
-    const gas = pad(0, 0, 0), left = pad(-1, 0, 0), right = pad(1, 0, 0);
+    const boost = pad(0, 0, 0), half = pad(0, 0, 0);
+    half.buttons[0].value = 0.5;
+    const left = pad(-1), right = pad(1);
     step();
+    assert.deepEqual(step(forward), [0.1, 0]);
+    assert.deepEqual(step(forward, pad(), 5), [0.6, 0]);
+    assert.deepEqual(step(forward, half, 3), [0.8, 0]);
+    assert.deepEqual(step(forward, boost, 3), [1, 0]);
+    assert.deepEqual(step(forward), [0.84, 0]);
+    assert.deepEqual(step(forward, pad(), 2), [0.6, 0]);
+    assert.deepEqual(step(reverse, left), [0, 0]);
+    assert.deepEqual(step(reverse, left, 6), [-0.6, 0]);
+    assert.deepEqual(step(pad(), left, 6), [0, -0.6]);
+    assert.deepEqual(step(pad(), right), [0, 0]);
+    assert.deepEqual(step(pad(), right, 6), [0, 0.6]);
+    assert.deepEqual(step(pad(), boost), [0, 0]);
+    assert.deepEqual(step(forward, boost, 11), [1, 0]);
+    assert.deepEqual(step(pad(0, -1, 0), boost), [0, 0]);
     assert.deepEqual(step(forward), [0, 0]);
-    assert.deepEqual(step(forward, gas), [1, 0]);
-    assert.deepEqual(step(forward), [0, 0]);
-    assert.deepEqual(step(forward, gas), [1, 0]);
-    assert.deepEqual(step(reverse, left), [-1, 0]);
-    assert.deepEqual(step(pad(), left), [0, -1]);
-    assert.deepEqual(step(pad(), right), [0, 1]);
-    assert.deepEqual(step(forward, right), [1, 0]);
-    assert.deepEqual(step(pad(), pad(1)), [0, 0]);
-    assert.deepEqual(step(pad(), right), [0, 1]);
-    assert.deepEqual(step(pad(), gas), [0, 0]);
-    assert.deepEqual(step(forward, gas), [1, 0]);
-    assert.deepEqual(step(pad(0, -1, 0), gas), [0, 0]);
-    assert.deepEqual(step(forward, gas), [0, 0]);
+    step();
+    assert.deepEqual(step(forward), [0.1, 0]);
+    assert.deepEqual(step(pad(), boost), [0, 0]);
+    assert.deepEqual(step(pad(0, -0.16)), [0, 0]);
+    assert.deepEqual(step(pad(0, -0.58), pad(), 4).map(x => +x.toFixed(5)), [0.3, 0]);
   });
 }
+
+test("camera tilt and centering cannot leak sideways thumb motion into pivot", () => {
+  const sim = new Simulator();
+  sim.select("loona");
+  sim.continuousSteering = true;
+  const step = (right = pad(), left = pad()) => sim.step({ right, left }, 0.04);
+  step();
+  step(pad(0.7, -0.7));
+  assert(sim.pitch > 0 && !sim.moving);
+  step(pad(0.4, -0.1));
+  assert(!sim.moving);
+  step(pad(0.8, 0, 3));
+  assert(!sim.moving && sim.pitch === 0);
+  step();
+  step(pad(-1, -0.25));
+  assert(sim.spin < 0 && !sim.headActive);
+  step(pad(-0.25, 1), pad(0, -1));
+  assert(sim.speed > 0 && sim.spin === 0 && sim.pitch < 0);
+});
+
+test("no ramp accumulation while awaiting permission or after invalid input", () => {
+  const sim = new Simulator();
+  const idle = { left: pad(), right: pad() };
+  const drive = { ...idle, left: pad(0, -1) };
+  sim.step(idle, 0.02);
+  for (let i = 0; i < 50; i++) sim.step(drive, 0.02, undefined, false);
+  assert.equal(sim.speed, 0);
+  assert.equal(sim.command, 0.1);
+  sim.step(drive, 0.02);
+  assert(sim.speed <= 0.2 && sim.speed > 0);
+  for (const bad of [NaN, 1.01, Infinity]) {
+    sim.step({ ...drive, right: pad(bad) }, 0.02);
+    assert(!sim.moving && !sim.command);
+    sim.step(drive, 0.02);
+    assert(!sim.moving);
+    sim.step(idle, 0.02);
+    sim.step(drive, 0.02);
+    assert.equal(sim.speed, 0.1);
+  }
+});
 
 test("B blocks a deflected stick through release until neutral", () => {
   const sim = new Simulator();
@@ -258,26 +320,31 @@ test("device profiles restrict controls and reset virtual pose at change", () =>
   const sim = new Simulator();
   const step = (left = pad(), right = pad()) => sim.step({ left, right }, 0.1);
   sim.select("loona");
+  step();
   step(pad(), pad(0, -1));
   assert(sim.pitch > 0);
   const start = sim.pitch;
   step(pad(0, -0.6), pad(0, -1, 0));
-  assert.equal(sim.speed, 1);
+  assert.equal(sim.speed, 0.5);
   assert.equal(sim.pitch, start);
   step(pad(1, -1), pad(0, 0, 0));
   assert(!sim.moving);
   step(pad(0, -1), pad(-1, 0, 0));
-  assert.equal(sim.speed, 1);
+  assert.equal(sim.speed, 0.5);
   step(pad(1), pad(-1, 0, 0));
-  assert.equal(sim.spin, -1);
+  assert.equal(sim.spin, -0.5);
   step(pad(), pad(1, 0, 0));
-  assert.equal(sim.spin, 1);
+  assert.equal(sim.spin, 0);
+  step(pad(), pad(1, 0, 0));
+  assert.equal(sim.spin, 0.5);
   sim.select("rider");
   assert(!sim.moving);
   assert.equal(sim.y, 0);
   assert.equal(sim.pitch, 0);
+  step();
   step(pad(), pad(0, -1));
   assert.equal(sim.pitch, 0);
+  step(pad(), pad(-0.6, 0, 0));
   step(pad(), pad(-0.6, 0, 0));
   assert.equal(sim.spin, stick(pad(-0.6))[0]);
   step(); // release throttle

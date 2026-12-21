@@ -4,10 +4,10 @@ export const bindings = {
     ["squeeze", "E", "Chwyt"],
     ["thumbstick", "C", "Klik drążka"],
     ["x-button", "X", "X · Wyjście"],
-    ["y-button", "Y", "Y · Wolny"],
+    ["y-button", "Y", "Y · Cel w VR z Vision"],
   ],
   right: [
-    ["trigger", "U", "Gaz"],
+    ["trigger", "U", "Przyspiesz"],
     ["squeeze", "O", "Chwyt"],
     ["thumbstick", "M", "Centruj głowę"],
     ["a-button", "R", "A · Reset"],

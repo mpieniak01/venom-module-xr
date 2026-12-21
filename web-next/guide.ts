@@ -78,7 +78,7 @@ export function createGuide(scene: THREE.Scene, side: "left" | "right") {
     }
     rect(4, 4, 504, 376, 40, "rgba(7,22,37,.96)");
     const accent = left ? "#ff918d" : teal;
-    text(left ? "LEWY   ·   HAMULEC" : "PRAWY   ·   GAZ", 256, 49, 33, accent);
+    text(left ? "LEWY   ·   HAMULEC" : "PRAWY   ·   PRZYSPIESZ", 256, 49, 33, accent);
     rect(93, 75, 326, 203, 100, "#213a50");
     rect(156, 64, 200, 16, 8, color(0));
     if (pressure > 0) rect(156, 64, 2 * pressure, 16, 8, accent);
@@ -123,15 +123,15 @@ export function createGuide(scene: THREE.Scene, side: "left" | "right") {
     );
     text(
       pressure
-        ? (left ? "Hamulec" : "Gaz") + " · " + pressure + "%"
+        ? (left ? "Hamulec" : "Prawy spust") + " · " + pressure + "%"
         : robot === "rider-live"
-          ? (left ? "X  Wyjście   ·   Hamulec" : "B  STOP   ·   Gaz")
+          ? (left ? "X  Wyjście" : "B  STOP")
           : states[1]
           ? "Chwyt · bez funkcji"
           : left
             ? robot && robot !== "teleop" && robot !== "rider-demo"
               ? "Klik  Profil    X  Wyjście"
-              : "X  Wyjście     Y  Wolny"
+              : "X  Wyjście     Y  Cel VR"
             : robot === "rider" || robot === "rider-demo"
               ? "A  Reset    B  Stop"
               : robot === "teleop"

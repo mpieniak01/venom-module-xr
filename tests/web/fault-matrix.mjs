@@ -26,7 +26,7 @@ const rightTurn = { gas: 1, x: 1 };
 const cases = {
   brake: { brake: 1 },
   button: { b: 1 },
-  release: { gas: 0 },
+  release: { y: 0, gas: 0 },
   left: { lost: "left" },
   right: { lost: "right" },
   disconnected: { connected: false },
@@ -147,10 +147,9 @@ async function run(name, fault) {
     );
     assert.equal(requests[0].body.direction, "forward");
     if (name === "release") {
-      // A regular throttle release is not a fault. Changing direction at
-      // zero throttle keeps the wheels stopped and needs no re-centering.
-      await repeat({ y: -1 }, 6);
-      await repeat({ x: 1 }, 6);
+      // Centering the stick stops motion. The trigger alone cannot restart it.
+      await repeat({ gas: 1 }, 6);
+      await repeat({}, 6);
     } else {
       // Continued gas, even after tracking/feed returns.
       for (let i = 0; i < 10; i++) {

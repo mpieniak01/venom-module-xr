@@ -141,12 +141,12 @@ try {
     }
   };
   const button = (name) => page.getByRole("button", { name, exact: true });
-  const ready = "Gotowy · prawy spust to gaz",
+  const ready = "Gotowy · wychyl drążek",
     still = "■   POSTÓJ",
     moving = "●   RUCH WIRTUALNY",
     live = "●   NA ŻYWO",
     lost = "○   BRAK WIDEO",
-    locked = "STOP · puść gaz i wycentruj drążki";
+    locked = "STOP · puść spusty i wycentruj drążki";
   await button("Loona · panel sterowania").click();
   await page.waitForFunction(
     () => window.camera?.video.getVideoPlaybackQuality().totalVideoFrames > 3,

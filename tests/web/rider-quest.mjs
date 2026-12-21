@@ -105,7 +105,7 @@ try {
     };
     const release = async (keys, key) => {
       const before = count("release");
-      if (key) await down(key); else await up("u");
+      if (key) await down(key); else await up(...keys);
       await until(() => count("release") > before, "release " + key);
       if (key) {
         await up(key);

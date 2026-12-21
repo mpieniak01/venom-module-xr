@@ -11,7 +11,7 @@ import javax.net.ssl.SSLException;
 
 public final class MainActivity extends Activity implements ServiceConnection {
     private TextView status;
-    private Button retry;
+    private Button retry, vision;
     private boolean bound;
     private Bridge bridge;
 
@@ -26,17 +26,29 @@ public final class MainActivity extends Activity implements ServiceConnection {
         status.setGravity(Gravity.CENTER);
         status.setTextColor(0xffffffff);
         retry = new Button(this);
-        retry.setText("Spróbuj ponownie");
-        retry.setOnClickListener(v -> connect());
+        retry.setText(R.string.robots);
+        retry.setOnClickListener(v -> {
+            retry.setEnabled(false);
+            vision.setEnabled(false);
+            status.setText(R.string.connecting);
+            if (bridge != null) { connect(); return; }
+            Intent intent = new Intent(this, Bridge.class);
+            startForegroundService(intent);
+            bound = bindService(intent, this, BIND_AUTO_CREATE);
+            if (!bound) error(R.string.open);
+        });
+        vision = new Button(this);
+        vision.setText(R.string.vision);
+        vision.setOnClickListener(v -> startActivity(new Intent(this, VisionActivity.class)));
         panel.addView(status);
         panel.addView(retry);
+        panel.addView(vision);
+        TextView hint = new TextView(this);
+        hint.setGravity(Gravity.CENTER);
+        hint.setText(R.string.hint);
+        panel.addView(hint);
         setContentView(panel);
         status.setText("Venom XR");
-        retry.setVisibility(Button.GONE);
-        Intent intent = new Intent(this, Bridge.class);
-        startForegroundService(intent);
-        bound = bindService(intent, this, BIND_AUTO_CREATE);
-        if (!bound) error("Otwórz ponownie Venom XR.");
     }
 
     @Override public void onServiceConnected(ComponentName name, IBinder binder) {
@@ -46,17 +58,17 @@ public final class MainActivity extends Activity implements ServiceConnection {
 
     @Override public void onServiceDisconnected(ComponentName name) {
         bridge = null;
-        error("Przerwano połączenie. Otwórz ponownie Venom XR.");
+        error(R.string.open);
     }
 
-    private void error(String msg) {
-        status.setText("Venom XR\n" + msg);
-        retry.setVisibility(bridge == null ? Button.GONE : Button.VISIBLE);
+    private void error(int msg) {
+        status.setText(msg);
+        retry.setText(R.string.retry);
+        retry.setEnabled(true);
+        vision.setEnabled(true);
     }
 
     private void connect() {
-        status.setText("Venom XR\nŁączę z komputerem przez Wi-Fi…");
-        retry.setVisibility(Button.GONE);
         Bridge current = bridge;
         new Thread(() -> {
             try {
@@ -68,14 +80,14 @@ public final class MainActivity extends Activity implements ServiceConnection {
                             .setPackage("com.oculus.browser").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                         finish();
                     } catch (ActivityNotFoundException e) {
-                        error("W goglach brakuje przeglądarki Meta Quest.");
+                        error(R.string.browser);
                     }
                 });
             } catch (Exception e) {
                 Log.w("VenomXR", "Connection failed", e);
                 runOnUiThread(() -> error(e instanceof SSLException
-                    ? "Nie można potwierdzić certyfikatu Venoma."
-                    : "Brak połączenia. Sprawdź Wi-Fi i uruchom Venoma na komputerze."));
+                    ? R.string.cert
+                    : R.string.network));
             }
         }).start();
     }

@@ -144,7 +144,7 @@ export function superviseFrame(
     const result = monitor.changeDirection();
     if (result === "ready") sim.transition = false;
     if (result !== "expired") return { permitted: false, status: "STOP · zmiana kierunku" };
-    sim.pause("zmiana kierunku · puść gaz i wycentruj drążki");
+    sim.pause("zmiana kierunku · puść spusty i wycentruj drążki");
     status = guard.status;
   }
   if (sim.continuousSteering && sim.ready && monitor.waitForNeutral())

@@ -5,10 +5,10 @@ const labels = {
   pl: {
     expired: "sesja lub obraz wygasły", notReady: "sprawdź obraz, pilota i baterię",
     occupied: "pilot zajęty", sdk: "niezgodna wersja SDK",
-    neutral: "czekam na zatrzymanie", release: "puść gaz i wycentruj drążki",
+    neutral: "czekam na zatrzymanie", release: "puść spusty i wycentruj drążki",
     title: "Loona · napęd fizyczny", pc: "Steruj Looną z PC", vr: "Steruj Looną w VR",
     hint: "„Steruj Looną” włącza sterowanie kołami i głową. Symulacja nie wysyła poleceń do robota.",
-    map: "Prawy spust gaz · lewy hamulec · lewy drążek jazda i łuki · prawy ↔ obrót · ↕ kamera także w ruchu · klik centruje",
+    map: "Prawy drążek ↕ kamera także w ruchu · klik centruje",
     lowBattery: "STOP · bateria Loony poniżej 20%",
     noPeer: "Brak sesji kamery", busy: "STOP · sprawdź rezerwację pilota",
     wait: "Czekam na obraz Loony", waitPilot: "Czekam na pilota",
@@ -20,10 +20,10 @@ const labels = {
   en: {
     expired: "session or video expired", notReady: "check video, pilot and battery",
     occupied: "pilot busy", sdk: "incompatible SDK",
-    neutral: "waiting for standstill", release: "release throttle and center sticks",
+    neutral: "waiting for standstill", release: "release triggers and center sticks",
     title: "Loona · live drive", pc: "Drive Loona from PC", vr: "Drive Loona in VR",
     hint: "Drive Loona enables the wheels and head. Simulation keeps the robot stationary.",
-    map: "Right trigger throttle · left brake · left stick drive and steer · right ↔ pivot · ↕ tilt even while moving · click to center",
+    map: "Right stick ↕ tilt even while moving · click to center",
     lowBattery: "STOP · Loona battery below 20%",
     noPeer: "Missing camera session", busy: "STOP · check pilot reservation",
     wait: "Waiting for video", waitPilot: "Waiting for pilot",
@@ -35,10 +35,10 @@ const labels = {
   de: {
     expired: "Sitzung oder Bild abgelaufen", notReady: "Video, Pilot und Akku prüfen",
     occupied: "Pilot belegt", sdk: "SDK inkompatibel",
-    neutral: "warte auf Stopp", release: "Gas loslassen, Sticks zentrieren",
+    neutral: "warte auf Stopp", release: "Trigger loslassen, Sticks zentrieren",
     title: "Loona · realer Antrieb", pc: "Loona am PC steuern", vr: "Loona in VR steuern",
     hint: "Loona steuern aktiviert Räder und Kopf. In der Simulation bleibt der Roboter stehen.",
-    map: "Rechter Trigger Gas · links Bremse · linker Stick fahren und lenken · rechts ↔ drehen · ↕ Kamera auch in Fahrt · Klick zentriert",
+    map: "Rechter Stick ↕ Kamera auch in Fahrt · Klick zentriert",
     lowBattery: "STOP · Loona-Akku unter 20 %",
     noPeer: "Keine Kamerasitzung", busy: "STOP · Reservierung prüfen",
     wait: "Warte auf Kamerabild", waitPilot: "Warte auf Pilot",
@@ -169,7 +169,7 @@ export function physicalPilot(media: string, directSight = false) {
       frame = delivered ?? (directSight ? frame : 0);
       const { left, right } = hands;
       const [horizontal, drive] = stick(left);
-      const turn = stick(right)[0];
+      const turn = sim.command;
       const next = !sim.requested ? "" : drive ? (drive > 0 ? "forward" : "backward") : (turn > 0 ? "right" : "left");
       if (!left || !right) {
         sim.pause(!left && !right ? "brak obu Touch" : !left ? "brak lewego Touch" : "brak prawego Touch");
@@ -188,17 +188,17 @@ export function physicalPilot(media: string, directSight = false) {
         sim.pitch = (headPosition - 400) / (headPosition > 400 ? 5 : 100 / 30);
       }
       // A running Loona command cannot turn into HOLD or NEUTRAL either.
-      // Releasing only the throttle must follow the same STOP handshake as
-      // switching from drive to pivot. A brake or fault still disarms instead.
+      // Centering or changing direction requires STOP. Changing only boost
+      // keeps the current gesture active. A brake or fault still disarms.
       if ((sim.ready || sim.guard.neutral) && sentDirection && next !== sentDirection)
         sim.transition = true;
       if (sim.transition) {
         sim.requested = sim.moving = false;
-        sim.speed = sim.spin = 0;
+        sim.command = sim.speed = sim.spin = 0;
       }
       direction = sim.requested ? next : "";
       steer = direction && drive ? Math.round(100 * horizontal) : 0;
-      speed = direction ? Math.max(1, Math.round(40 * right!.buttons[0].value * Math.abs(drive || turn))) : 0;
+      speed = direction ? Math.max(1, Math.round(40 * Math.abs(sim.command))) : 0;
     },
   };
 }

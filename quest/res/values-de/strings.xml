@@ -1,0 +1,26 @@
+<resources>
+    <string name="robots">Robotersteuerung</string>
+    <string name="vision">Vision · Quest-Kameras</string>
+    <string name="hint">Vision sendet Bildpaare über WLAN an deinen Venom.</string>
+    <string name="retry">Erneut versuchen</string>
+    <string name="open">Öffne Venom XR erneut.</string>
+    <string name="connecting">WLAN-Verbindung wird aufgebaut…</string>
+    <string name="browser">Meta Quest Browser fehlt.</string>
+    <string name="cert">Venom-Zertifikat konnte nicht geprüft werden.</string>
+    <string name="network">Prüfe WLAN und starte Venom auf dem PC.</string>
+    <string name="permission">Erlaube den Kamerazugriff in den Venom XR-Einstellungen.</string>
+    <string name="unavailable">Kein Zugriff auf kalibrierte Quest-Kameras.</string>
+    <string name="sync">Keine synchronen Bilder.</string>
+    <string name="starting">Beide Kameras werden gestartet…</string>
+    <string name="stopped">Kameras aus</string>
+    <string name="stop">Kameras stoppen</string>
+    <string name="restart">Kameras starten</string>
+    <string name="back">Zurück</string>
+    <string name="http">Vision · HTTP-Fehler %1$d</string>
+    <string name="stale">Warten auf Ergebnis…</string>
+    <string name="center">Mitte %1$.2f m</string>
+    <string name="missing">Keine Entfernungsmessung</string>
+    <string name="stats">Paar %1$d · %2$d ms · %3$s</string>
+    <string name="share">In Vision teilen</string>
+    <string name="unshare">Freigabe beenden</string>
+</resources>

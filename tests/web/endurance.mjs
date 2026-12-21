@@ -151,13 +151,13 @@ try {
   };
   const drive = async () => {
     await page.evaluate(() => window.sticks(0, 0));
-    await gate("Gotowy · prawy spust to gaz");
+    await gate("Gotowy · wychyl drążek");
     assert(!receiver.moving());
     await page.evaluate(() => window.sticks(1, 1));
     await gate("Ruch wirtualny");
     assert(receiver.moving());
   };
-  const locked = "STOP · puść gaz i wycentruj drążki";
+  const locked = "STOP · puść spusty i wycentruj drążki";
   const stops = { freeze: [], offline: [], left: [], right: [], both: [] };
   const expiry = [];
   await drive();
@@ -206,7 +206,7 @@ try {
       await sleep(500);
       // Releasing only the trigger while the sticks are deflected cannot re-arm.
       await page.evaluate(() => window.sticks(0, 1));
-      await gate("Wycentruj drążki");
+      await gate(locked);
       await page.evaluate(() => window.sticks(1, 1));
       await gate(locked);
       assert.equal(

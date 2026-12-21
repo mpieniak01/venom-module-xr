@@ -2,11 +2,21 @@
 
 [English version](README.md)
 
-**[Uruchamianie z biblioteki Questa przez Wi-Fi](docs/quest.md#uruchamianie-na-queście)**. Wybierz **Biblioteka → Nieznane źródła → Venom XR**, a potem Rider-Pi lub Loonę. Tryb VR działa w WebXR. Zostaw działającego Venoma na PC.
+**[Uruchamianie z biblioteki Questa przez Wi-Fi](docs/quest.md#uruchamianie-na-queście)**. Wybierz **Biblioteka → Nieznane źródła → Venom XR**, a potem **Sterowanie robotami** dla Rider-Pi i Loony w WebXR lub **Vision · kamery Questa** do analizy stereo bez robota. Zostaw działającego Venoma na PC.
 
 Domyślny tryb **Robot fizyczny** pozwala otworzyć panel sterowania Rider-Pi lub Loony z obrazem na żywo. Samo otwarcie karty lub kamery nie wysyła poleceń jazdy. W osobnym oknie klawiatury USB sterowanie włącza spacja. [Instrukcja Rider-Pi](docs/rider-contract.md).
 
-**Jazda z Touch lub klawiatury PC.** Na początku puść wszystko, wycentruj drążki i zaczekaj na „Gotowy”. Potem wybierz kierunek i dodaj gazu w dowolnej kolejności. Robot ruszy, gdy oba sygnały będą aktywne. Możesz zmienić kierunek bez puszczania gazu. Gdy wychylasz oba drążki, jazda w przód lub w tył ma pierwszeństwo. Gdy puścisz lewy drążek, wychylony w bok prawy drążek uruchomi obrót. Jeśli puścisz sam gaz, możesz zostawić drążek wychylony i ponownie dodać gazu. Po hamowaniu, użyciu **B** lub utracie sterowania puść wszystko, wycentruj drążki i zaczekaj na „Gotowy”. Jeśli sterowanie się zakończyło, rozpocznij nową sesję.
+**Jazda z Touch lub klawiatury PC.** Puść wszystko, wycentruj drążki i zaczekaj na „Gotowy”. Sam drążek uruchamia ruch. Przy pełnym wychyleniu żąda 60% zakresu XR. Prawy spust (**U**) zwiększa tę wartość do 100%. Sam gaz nie uruchamia ruchu. **Puszczenie samego gazu przywraca prędkość bazową. Aby zatrzymać robota, wycentruj oba drążki.** Jeśli prawy pozostanie wychylony w bok, po zakończeniu jazdy w przód lub w tył zacznie się obrót.
+
+Lewy spust (**Q**) hamuje również przy wciśniętym gazie. Po hamowaniu lub utracie sterowania puść wszystko, wycentruj drążki i zaczekaj na „Gotowy”. **B** wysyła STOP. Jeśli sterowanie się zakończyło, rozpocznij nową sesję.
+
+| Pełne wychylenie drążka | Bez gazu | Połowa spustu | Pełny gaz |
+| --- | ---: | ---: | ---: |
+| Żądanie XR | 60% | 80% | 100% |
+| Polecenie prędkości pilota Loony | 24 | 32 | 40 |
+| Wejście pojedynczej osi fizycznego Ridera | 15% | 20% | 25% |
+
+To wartości docelowe. XR płynnie zwiększa żądanie, po wycentrowaniu drążków od razu je zeruje, a przy zmianie kierunku przechodzi przez zero. Pi stosuje własne minimum, prędkość i rampę dla kierunku, więc dwa różne żądania mogą dać ten sam efekt. DemoPi otrzymuje pełne żądanie XR. Osobna klawiatura USB ma własne limity.
 
 **Widok na PC.** Przed wejściem do panelu wybierz, na co patrzysz podczas jazdy. Jeśli przez cały czas widzisz robota, wybierz **robota bezpośrednio**. Po pierwszej klatce przerwa w obrazie wyświetla „Brak obrazu”. Nadal działają gaz, kierunek, hamulec i STOP. Po wyjściu wraca tryb kamery. Gogle i domyślny widok z kamery wymagają aktualnego obrazu. Oba tryby wymagają bieżących poleceń, aktywnej sesji robota i sprawnego łącza sterowania.
 
@@ -39,7 +49,7 @@ W emulatorze boczne panele odczytują stan kontrolerów WebXR. Zielony oznacza l
 | --- | --- | --- |
 | Drążek | WASD | Strzałki |
 | Klik drążka | C | M |
-| Spust | Q (hamulec) | U (gaz) |
+| Spust | Q (hamulec) | U (przyspieszenie) |
 | Chwyt | E | O |
 | Dolny przycisk | X (wyjście) | R (A, reset) |
 | Górny przycisk | Y | B (stop symulacji) |
@@ -49,7 +59,7 @@ Chwyty, kliknięcie lewego drążka i Y służą do diagnostyki. Przyciski syste
 | Touch | Funkcja |
 | --- | --- |
 | Lewy drążek | Przód i tył, na boki skręt podczas jazdy |
-| Prawy drążek | Góra i dół zmieniają kąt głowy. Na boki obrót w miejscu z gazem. Klik centruje głowę |
+| Prawy drążek | W bok obraca w miejscu. W Loonie ruch pionowy steruje głową do powrotu drążka do środka. Klik centruje głowę |
 | A | Reset ustawień |
 | B | STOP w symulacji i żądanie zatrzymania w trybie fizycznym. Potwierdź postój robota |
 | X | Wyjście z VR |
@@ -107,9 +117,9 @@ Podgląd zapisuje próby wejścia niezależnie od sesji w plikach `~/.local/stat
 
 W zakładce XR zaznacz **Test zabezpieczeń** i uruchom emulator. Bez kamery test uruchamia lokalny tor wideo z fazy 3F. Telemetria kamery pomija jego klatki. Jeżeli podgląd Loony działa przed startem, test używa jego połączenia i licznika klatek do końca sesji. Utrata kamery nie przełącza testu na sztuczne klatki.
 
-Po komunikacie „Gotowy” przytrzymaj U (prawy spust) i użyj WASD. Puść U lub naciśnij Q albo B, aby zatrzymać znacznik. Podczas ruchu przytrzymaj 1 (zamrożenie obrazu testowego lub licznika kamery), 2 (utrata prawego Touch) albo 3 (utrata łącza). Te skróty symulują awarie bez odłączania urządzeń. Po STOP zwolnij oba spusty i wycentruj drążki, poczekaj na gotowość i ponownie naciśnij U. Esc kończy sesję.
+Po komunikacie „Gotowy” naciśnij W, dodaj gazu klawiszem U i puść samo U. Znacznik powinien zwolnić. Puść W, aby go zatrzymać. Podczas ruchu przytrzymaj 1 (zamrożenie obrazu testowego lub licznika kamery), 2 (utrata prawego Touch) albo 3 (utrata łącza). Te skróty symulują awarie bez odłączania urządzeń. Po STOP zwolnij oba spusty i wycentruj drążki, poczekaj na gotowość i ponownie naciśnij W. Esc kończy sesję.
 
-Progi symulacji to ponad 10% nacisku dla gazu lub hamulca, 300 ms bez nowej klatki obrazu i ponad 200 ms między klatkami XR. Zawieszenie skryptu można wykryć dopiero po wznowieniu pracy. Test nie zapewnia fizycznego zatrzymania robota ani niezależnego nadzoru po stronie napędu.
+Progi symulacji to ponad 10% nacisku dla przyspieszenia lub hamulca, 300 ms bez nowej klatki obrazu i ponad 200 ms między klatkami XR. Zawieszenie skryptu można wykryć dopiero po wznowieniu pracy. Test nie zapewnia fizycznego zatrzymania robota ani niezależnego nadzoru po stronie napędu.
 
 Testy offline uruchom w katalogu modułu poleceniami `node --experimental-strip-types --test tests/web/*.test.*` i `node tests/web/immersive.mjs`.
 
@@ -146,7 +156,7 @@ Próg 300 ms liczony jest od ostatniej zmiany licznika w pętli XR. Pomiar od wy
 
 W trybie **Symulacja → Tor treningowy offline** emulator pyta serwer głównego Venoma o zgodę na ruch. Tryb offline wymaga działającego Venoma na PC. Nie potrzebuje robota. Zwykła symulacja bez zaznaczonego testu i podgląd kamery pozostają poza tym trybem.
 
-Wirtualny odbiornik działa w pamięci jednego procesu Node. Każda odpowiedź wydaje nowy jednorazowy identyfikator. Pełny cykl wymaga zablokowanego startu, neutralnych kontrolek i naciśnięcia spustu. Pętla XR odnawia zgodę co około 75 ms oraz przy zmianie intencji. Ruch wymaga potwierdzenia serwera. Termin dla ruchu wynosi 350 ms od wydania poprzedniego identyfikatora przez serwer. Zwłoka w dostarczeniu polecenia skraca pozostały czas. Timer serwera usuwa stan ruchu nawet bez kolejnej wiadomości. Spóźnione, powtórzone i nieznane identyfikatory nie uruchamiają ruchu. Powrót łącza z wciśniętym spustem wymaga zwolnienia obu spustów i wycentrowania drążków.
+Wirtualny odbiornik działa w pamięci jednego procesu Node. Każda odpowiedź wydaje nowy jednorazowy identyfikator. Pełny cykl wymaga zablokowanego startu, neutralnych kontrolek i wychylenia drążka. Pętla XR odnawia zgodę co około 75 ms oraz przy zmianie intencji. Ruch wymaga potwierdzenia serwera. Termin dla ruchu wynosi 350 ms od wydania poprzedniego identyfikatora przez serwer. Zwłoka w dostarczeniu polecenia skraca pozostały czas. Timer serwera usuwa stan ruchu nawet bez kolejnej wiadomości. Spóźnione, powtórzone i nieznane identyfikatory nie uruchamiają ruchu. Powrót łącza z wciśniętym spustem wymaga zwolnienia obu spustów i wycentrowania drążków.
 
 Testy w katalogu modułu uruchamiają polecenia `node --experimental-strip-types --test tests/web/*.test.*` i `node tests/web/immersive.mjs`. Drugi test używa tego samego odbiornika w procesie Node poza stroną, z transportem Playwright. Zatrzymuje JS karty przez Debugger.pause, a w osobnym scenariuszu odrzuca wiadomości przed odbiornikiem. Stan sprawdza co około 5 ms, zanim przywróci komunikację lub wznowi kartę. Weryfikuje brak automatycznego restartu i ponowne uzbrojenie. Oddzielny test ręczny lub automatyczny na /xr sprawdza transport Next.js.
 
@@ -181,10 +191,10 @@ Utrata pełnej widoczności WebXR obejmuje też menu systemowe. Samo zdarzenie n
 
 Otwórz [tor offline](http://localhost:3300/xr?training=1) i wybierz **Uruchom emulator Quest 3**. Podpowiedzi nad kontrolerami pokazują funkcje i siłę nacisku. W goglach pojawiają się przy podniesieniu dłoni. HUD pokazuje oba drążki, nacisk spustów, kąt wirtualnej głowy oraz stan ruchu.
 
-- Po komunikacie „Gotowy” możesz najpierw wychylić drążek lub najpierw wcisnąć prawy spust (U). Sam gaz nie rusza pojazdu. Nacisk skaluje jazdę i obrót. Lewym drążkiem wybierz przód lub tył (W/S) i skręcaj podczas jazdy (A/D).
-- Przy neutralnym lewym drążku wychyl prawy w bok (←/→) z gazem, aby obrócić się w miejscu. Jeśli prawy był już wychylony podczas jazdy, najpierw go wycentruj.
+- Po komunikacie „Gotowy” wychyl lewy drążek do przodu lub do tyłu (W/S) i skręcaj podczas jazdy (A/D). Prawy spust (U) zwiększa prędkość jazdy lub obrotu. Sam gaz nie rusza pojazdu.
+- Przy neutralnym lewym drążku wychyl prawy w bok (←/→), aby obrócić się w miejscu. Aby zakończyć ruch, wycentruj oba drążki.
 - Prawy drążek w pionie (↑/↓) zmienia kąt od −30° do +30° także na postoju bez gazu. Klik prawego drążka (M) przywraca poziom. Na torze zmienia się widok wirtualnej kamery. Ekran VR pozostaje nieruchomy.
-- Lewy spust (Q) natychmiast zatrzymuje jazdę i obrót również przy wciśniętym gazie. Po STOP puść oba spusty, wycentruj drążki i poczekaj na gotowość. Ponownie wciśnij gaz.
+- Lewy spust (Q) natychmiast zatrzymuje jazdę i obrót również przy wciśniętym gazie. Po STOP puść oba spusty, wycentruj drążki i poczekaj na gotowość.
 
 ## Fazy 3K i 3L — profile treningowe
 
@@ -193,10 +203,10 @@ Otwórz [tor offline](http://localhost:3300/xr?training=1) i wybierz **Uruchom e
 | Profil | Lewy drążek | Prawy drążek | Prawy spust |
 | --- | --- | --- | --- |
 | Tor swobodny (domyślny) | Przód, tył, skręt po łuku | Obrót w miejscu i ruch głowy | Płynny gaz |
-| [Loona](docs/loona-contract.md) | Przód i tył | Skręt impulsowy, głowa pionowo na postoju | Zezwolenie na ruch |
+| [Loona](docs/loona-contract.md) | Przód i tył | Skręt impulsowy, głowa pionowo na postoju | Przyspieszenie |
 | [Rider-Pi](docs/rider-contract.md) | Przód, tył i łuki | Obrót w miejscu, bez osi głowy | Płynny gaz |
 
-Profil treningowy Loony obsługuje jeden kierunek naraz. Przy jednoczesnym wychyleniu przód/tył i prawego drążka w bok pierwszeństwo ma jazda. Gdy puścisz lewy drążek i nadal trzymasz prawy w bok z gazem, zacznie się obrót. Ten profil nie obsługuje łuków. Po wybraniu prostej lub obrotu symulacja rusza bez puszczania gazu. Lewy spust hamuje we wszystkich profilach. Kąt, prędkość i tor ruchu pokazują zachowanie symulatora. W szczególności profil skrętu Loony nie gwarantuje fizycznego obrotu w miejscu.
+Profil treningowy Loony obsługuje jeden kierunek naraz. Przy jednoczesnym wychyleniu przód/tył i prawego drążka w bok pierwszeństwo ma jazda. Gdy puścisz lewy drążek i nadal trzymasz prawy w bok, zacznie się obrót. Ten profil nie obsługuje łuków. Po wybraniu prostej lub obrotu symulacja rusza bez puszczania gazu. Lewy spust hamuje we wszystkich profilach. Kąt, prędkość i tor ruchu pokazują zachowanie symulatora. W szczególności profil skrętu Loony nie gwarantuje fizycznego obrotu w miejscu.
 
 1. Na postoju zwolnij spusty, wycentruj drążki i kliknij lewy drążek (C na PC).
 2. Wychyl go w bok (A/D na PC) i wróć do środka. Menu zatrzymuje ruch. Karty pokazują funkcje profilu testowego.
@@ -218,9 +228,9 @@ Przed połączeniem uzgodnij urządzenie i możliwość jego wybudzenia. Dla Loo
 
 ### Rider-Pi na fizycznym Queście · 8I.1–8K
 
-Wybierz fizycznego Ridera w panelu Rider, otwórz **/xr?rider=live** w goglach (wyłącznie natywny WebXR, bez trybów testowych) i wybierz **Rider-Pi · wejdź do VR**. Zaczynasz od podglądu. Obserwator musi mieć możliwość zatrzymania robota na płaskiej, wolnej podłodze z dala od krawędzi. Zabezpiecz kabel. Przy płynnym obrazie puść wszystko. Po „Gotowy” wciśnij prawy spust i wychyl drążek w dowolnej kolejności. Przy pierwszym ruchu zaczekaj na odpowiedź Pi, trzymając gaz i kierunek.
+Wybierz fizycznego Ridera w panelu Rider, otwórz **/xr?rider=live** w goglach (wyłącznie natywny WebXR, bez trybów testowych) i wybierz **Rider-Pi · wejdź do VR**. Zaczynasz od podglądu. Obserwator musi mieć możliwość zatrzymania robota na płaskiej, wolnej podłodze z dala od krawędzi. Zabezpiecz kabel. Przy płynnym obrazie puść wszystko. Po „Gotowy” wychyl drążek, aby przejąć sterowanie. Wycentrowanie obu drążków podczas oczekiwania na odpowiedź Pi anuluje ruch.
 
-Prawy spust to gaz, lewy hamuje. Lewy drążek odpowiada za jazdę i łuki, prawy za obrót w miejscu przy wycentrowanym lewym. Kierunek możesz zmieniać z wciśniętym gazem. Po hamowaniu puść oba spusty i wycentruj drążki. **B** zatrzymuje i rozbraja, **X** kończy sesję. Po **B** zacznij nową sesję. Limit wejścia wynosi 25%. [Porównanie zapisu XR z odpowiedziami Pi](docs/rider-contract.md).
+Prawy spust przyspiesza, lewy hamuje. Lewy drążek odpowiada za jazdę i łuki, prawy za obrót w miejscu przy wycentrowanym lewym. Kierunek możesz zmieniać z wciśniętym gazem. Po hamowaniu puść oba spusty i wycentruj drążki. **B** zatrzymuje i rozbraja, **X** kończy sesję. Po **B** zacznij nową sesję. Limit wejścia wynosi 25%. [Porównanie zapisu XR z odpowiedziami Pi](docs/rider-contract.md).
 
 #### Klawiatura PC przez USB na Queście 3
 
@@ -233,7 +243,7 @@ Aby sprawdzić, czy podłączone gogle są wybudzone, ustaw `ADB` i `ANDROID_SER
 
 ### Rider-Pi na PC · 8G–8I
 
-W panelu Rider wybierz urządzenie fizyczne, w zakładce XR wybierz **Rider-Pi · panel sterowania**. Podgląd nie uzbraja napędu. Zapewnij wolną płaską podłogę, zabezpiecz kabel i zachowaj możliwość zatrzymania robota. Limit wejścia wynosi 25%. Przy świeżym obrazie puść klawisze. Po „Gotowy” połącz U z W lub S w dowolnej kolejności. Dodaj A/D, aby jechać po łuku. U ze strzałkami lewo/prawo obraca w miejscu. Możesz trzymać U przy zmianie kierunku. Q hamuje, B zatrzymuje i rozbraja, Esc zamyka sesję. Po Q lub B puść wszystkie klawisze. Po B zacznij nową sesję. [Mapa sterowania, telemetria i procedura](docs/rider-contract.md).
+W panelu Rider wybierz urządzenie fizyczne, w zakładce XR wybierz **Rider-Pi · panel sterowania**. Podgląd nie uzbraja napędu. Zapewnij wolną płaską podłogę, zabezpiecz kabel i zachowaj możliwość zatrzymania robota. Limit wejścia wynosi 25%. Przy świeżym obrazie puść klawisze. Po „Gotowy” naciśnij W lub S. Dodaj A/D, aby jechać po łuku. Strzałki lewo/prawo obracają w miejscu. U przyspiesza. Puść klawisze kierunku, żeby zatrzymać ruch. Q hamuje, B zatrzymuje i rozbraja, Esc zamyka sesję. Po Q lub B puść wszystkie klawisze. Po B zacznij nową sesję. [Mapa sterowania, telemetria i procedura](docs/rider-contract.md).
 
 ## Faza 4C — pomiar obrazu i obu kontrolerów
 
@@ -294,3 +304,7 @@ Przy zamkniętej kamerze wybierz **Autotest offline**. Venom sam przeprowadzi os
 [5P–5R — dłuższa transmisja, natywne Touch i ocena gotowości](docs/phase-5p-5r.md).
 
 [6A — potwierdzony pierwszy ruch Loony z pilota Venoma i granice sterowania XR](docs/phase-6a.md).
+
+## Wybór obiektu w VR
+
+Wybór obiektu wymaga sesji fizycznego Ridera lub Loony oraz włączenia Vision przed wejściem do VR. Wskaż obiekt prawym Touch i naciśnij Y na lewym. Ponowne Y na obiekcie usuwa zaznaczenie. B zatrzymuje jazdę ręczną. [Podążanie za gestem użytkownika lub obiektem](docs/follow-preview.md) odkładamy do kolejnego etapu. Prototyp działa tylko w testach offline.

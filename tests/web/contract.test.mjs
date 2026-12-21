@@ -63,11 +63,13 @@ for (const robot of ["loona", "rider"]) {
 test("only Loona projects head input, exclusively while neutral", () => {
   const sim = new Simulator();
   sim.select("loona");
+  sim.step(hands, 0.02);
   sim.step({ ...hands, right: pad(0, 0, -1) }, 0.02);
   const pose = projectCommand(sim);
   assert.equal(pose.kind, "pose");
   assert.equal(pose.request.body.axis, "head");
   sim.select("rider");
+  sim.step(hands, 0.02);
   sim.step({ ...hands, right: pad(0, 0, -1) }, 0.02);
   assert.equal(projectCommand(sim).kind, "idle");
   sim.headActive = true;
@@ -113,7 +115,7 @@ test("Rider releases the same pivot while hold ACK is stalled", {
   t.mock.timers.tick(100);
   assert.deepEqual(intents, [{ direction, mode, turn_mode }]);
   sim.step(hands, 0.02);
-  // Normal throttle release returns the preview to idle. The active
+  // Centering the sticks returns the preview to idle. The active
   // controller still owes Pi its matching release even before the hold ACK.
   assert.equal(projectCommand(sim).kind, "idle");
   assert.equal(sim.moving, false);

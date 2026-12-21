@@ -41,7 +41,7 @@ try {
     viewport: native ? {width:360,height:270} : {width:720,height:540}});
   page.setDefaultTimeout(5000);
   const origin = "http://127.0.0.1:47123";
-  const calls = [], errors = [];
+  const calls = [], errors = [], visionSources = [];
   // Reproduce a release reaching Pi ahead of an in-flight renewal on Quest.
   const race = native && !usb && !delayed && !process.argv.includes("--trace-course");
   const inFlight = Promise.withResolvers(), released = Promise.withResolvers();
@@ -60,6 +60,12 @@ try {
     if (apk && path === "/xr/telemetry") return route.fulfill({ status:204 });
     if (apk && path === "/xr") return route.fulfill({ contentType:"text/html", body:asset("index.html") });
     if (path === "/xr") return route.fulfill({ contentType:"text/html", body:"<main></main>" });
+    if (path === "/api/vision/v1/live") {
+      const row = req.postDataJSON();
+      visionSources.push(row.source_id);
+      // Exercise failure isolation: a missing optional module cannot own the pilot.
+      return route.fulfill({ status:503 });
+    }
     if (path === "/api/v1/rider/config") return route.fulfill({json:config});
     if (req.headers()["x-rider-device-session"] !== config.session ||
         req.headers()["x-rider-session"] !== config.session) return route.abort();
@@ -188,6 +194,9 @@ try {
       return original.call(session, frame);
     };
   });
+  assert.deepEqual(visionSources, []);
+  const withVision = !usb && native && !process.argv.includes("--trace-course");
+  if (withVision) await page.locator("[data-xr-vision]").selectOption("on");
   await page.locator("[data-rider-live]").click();
   if (native) {
     await page.locator('[data-xr-state="immersive"][data-xr-input="' + (usb ? "usb" : "touch") + '"]').waitFor();
@@ -210,11 +219,17 @@ try {
       } while (Date.now() - start < ms);
     };
     await gate.filter({hasText:"USB"}).waitFor();
-    await key("F13", 350);
+    // The USB banner can precede both the first decoded frame and panel readiness.
+    // Keep neutral samples flowing until the USB panel explicitly asks for Space.
+    const deadline = Date.now() + 5000;
+    do {
+      await key("F13", 75);
+    } while (Date.now() < deadline && !(await gate.textContent()).includes("przytrzymaj SPACJĘ"));
+    assert.match(await gate.textContent(), /przytrzymaj SPACJĘ/, "USB preview ready");
     assert.equal(calls.length, 0);
     await key("Space", 950);
     await key("F13", 240);
-    assert.equal(calls[0]?.action, "arm");
+    assert.equal(calls[0]?.action, "arm", JSON.stringify({ maxGap, gate: await gate.textContent() }));
     for (const [code, axis, sign] of [
       ["ArrowUp", "vx", 1], ["ArrowDown", "vx", -1],
       ["ArrowLeft", "yaw", -1], ["ArrowRight", "yaw", 1],
@@ -223,7 +238,9 @@ try {
       await key(code, 530);
       await key("F13", 200);
       const pulse = calls.slice(before);
-      assert.equal(pulse[0]?.analog?.[axis], 0.45 * 0.25 * sign);
+      const speeds = pulse.filter(c => c.mode === "hold").map(c => c.analog[axis] * sign);
+      assert(speeds.length && speeds.every(v => v > 0 && v <= 0.45 * 0.25));
+      assert(Math.abs(Math.max(...speeds) - 0.45 * 0.25) < 1e-6);
       assert.equal(pulse.at(-1)?.mode, "release", JSON.stringify({
         code, maxGap, actions: pulse.map(c => c.mode || c.action), gate: await gate.textContent(),
       }));
@@ -248,6 +265,7 @@ try {
         if (ready) window.readySince ??= now;
         return now - window.readySince >= 400;
       });
+      if (withVision) assert.equal(visionSources[0], "rider");
       const entries = await page.evaluate(()=>window.samples.filter(s=>s.stage));
       assert(entries.every(s=>validEntry(s) && (apk || s.target==="rider-live")));
       assert(entries.some(s=>s.stage==="granted"));
@@ -255,7 +273,7 @@ try {
     }
     // No motor request from preview, grip buttons, gas alone or braking.
     for (const key of ["e","o","u"]) await page.keyboard.down(key);
-    await gate.filter({hasText:"Gaz aktywny"}).waitFor().catch(async error => {
+    await gate.filter({hasText:native ? "Wychyl drążek, aby ruszyć" : "Wybierz kierunek W/S lub ←/→"}).waitFor().catch(async error => {
       console.error("Throttle input", { gate: await gate.textContent(), frames: seq, errors,
         sample: await page.evaluate(() => window.samples.at(-1)) });
       throw error;
@@ -269,12 +287,11 @@ try {
     assert.deepEqual(calls, []);
     for (const key of ["e","o","u","w"]) await page.keyboard.up(key);
     await gate.filter({hasText:"Gotowy"}).waitFor();
-    await page.keyboard.down("u");
+    if (!delayed) await page.keyboard.down("u");
     await page.keyboard.down("w");
     if (delayed) {
       // A gesture released before the ARM reply must never become a queued move.
       await page.waitForFunction(() => document.querySelector("[data-xr-gate]")?.textContent.includes("Łączenie z napędem"));
-      await page.keyboard.up("u");
       await page.keyboard.up("w");
       await page.waitForTimeout(70);
       resumeArm();
@@ -300,28 +317,44 @@ try {
     await page.keyboard.up("u");
     await page.keyboard.up("w");
     await gate.filter({hasText:"Gotowy"}).waitFor();
-    for (const [key, axis, sign] of [["s","vx",-1],["ArrowRight","yaw",1]]) {
+    // Check actual /control payloads. The HUD can acknowledge an earlier hold.
+    const waitSpeed = async (axis, target) => {
+      for (let i = 0; i < 80; i++) {
+        const c = calls.at(-1);
+        if (c?.mode === "hold" && Math.abs(c.analog[axis] - target) < 1e-6) return;
+        await page.waitForTimeout(25);
+      }
+      assert.fail(JSON.stringify({axis, target, recent:calls.slice(-4), gate:await gate.textContent()}));
+    };
+    for (const [key, axis, sign] of [["w","vx",1],["s","vx",-1],["ArrowRight","yaw",1]]) {
       const checkpoint = calls.length;
-      await page.keyboard.down("Shift");
       await page.keyboard.down(key);
-      await gate.filter({hasText:"Kierunek wybrany"}).waitFor();
-      assert.equal(calls.length, checkpoint);
+      await waitSpeed(axis, sign * 0.15);
       await page.keyboard.down("u");
-      await gate.filter({hasText:"Pi potwierdził polecenie"}).waitFor();
-      const hold = calls.slice(checkpoint).find(c=>c.mode==="hold");
-      assert(hold.analog[axis] * sign > 0 && hold.analog[axis] * sign < 0.125);
+      await waitSpeed(axis, sign * 0.25);
       await page.keyboard.up("u");
-      await gate.filter({hasText:"Kierunek wybrany"}).waitFor();
-      assert.equal(calls.at(-1).mode, "release");
+      await waitSpeed(axis, sign * 0.15);
+      const during = calls.slice(checkpoint);
+      assert(during.every(c => c.mode === "hold" && c.analog[axis] * sign > 0 &&
+        c.analog[axis] * sign <= 0.25), "boost changes must never interrupt the gesture");
+      // A centered stick stops immediately even with the trigger held.
       await page.keyboard.down("u");
-      await gate.filter({hasText:"Pi potwierdził polecenie"}).waitFor();
-      assert(calls.at(-1).analog[axis] * sign > 0);
-      await page.keyboard.up("u");
+      await waitSpeed(axis, sign * 0.25);
       await page.keyboard.up(key);
-      await page.keyboard.up("Shift");
-      await gate.filter({hasText:"Gotowy"}).waitFor();
+      await page.waitForTimeout(250);
       assert.equal(calls.at(-1).mode,"release");
+      await page.keyboard.up("u");
+      await gate.filter({hasText:"Gotowy"}).waitFor();
     }
+    await page.keyboard.down("Shift");
+    await page.keyboard.down("u");
+    await page.keyboard.down("s");
+    await waitSpeed("vx", -0.25 * 0.8 * (0.5 - 0.16) / 0.84);
+    await page.keyboard.up("s");
+    await page.keyboard.up("u");
+    await page.keyboard.up("Shift");
+    await gate.filter({hasText:"Gotowy"}).waitFor();
+    assert.equal(calls.at(-1).mode,"release");
     await page.keyboard.down("u");
     await page.keyboard.down("ArrowLeft");
     await page.waitForTimeout(380);
@@ -345,7 +378,7 @@ try {
       await page.keyboard.down("u");
       await page.keyboard.down("w");
       await gate.filter({hasText:"Pi potwierdził polecenie"}).waitFor();
-      assert.equal(calls.at(-1).analog.vx, 0.25);
+      await waitSpeed("vx", 0.25);
       badJpeg = true;
       freeze = false;
       const beforeCorruption = calls.length;
