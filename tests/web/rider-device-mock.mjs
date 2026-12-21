@@ -219,11 +219,17 @@ try {
       } while (Date.now() - start < ms);
     };
     await gate.filter({hasText:"USB"}).waitFor();
-    await key("F13", 350);
+    // The USB banner can precede both the first decoded frame and panel readiness.
+    // Keep neutral samples flowing until the USB panel explicitly asks for Space.
+    const deadline = Date.now() + 5000;
+    do {
+      await key("F13", 75);
+    } while (Date.now() < deadline && !(await gate.textContent()).includes("przytrzymaj SPACJĘ"));
+    assert.match(await gate.textContent(), /przytrzymaj SPACJĘ/, "USB preview ready");
     assert.equal(calls.length, 0);
     await key("Space", 950);
     await key("F13", 240);
-    assert.equal(calls[0]?.action, "arm");
+    assert.equal(calls[0]?.action, "arm", JSON.stringify({ maxGap, gate: await gate.textContent() }));
     for (const [code, axis, sign] of [
       ["ArrowUp", "vx", 1], ["ArrowDown", "vx", -1],
       ["ArrowLeft", "yaw", -1], ["ArrowRight", "yaw", 1],
