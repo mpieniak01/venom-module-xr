@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           repository: mpieniak01/venom-module-loona
-          ref: 663c9638188fba496a4f85f8195f3c29f2ef3de8
+          ref: a772d933791060c5bb1039a4a65ba35d9d0e49b4
           path: venom-module-loona
           persist-credentials: false
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd

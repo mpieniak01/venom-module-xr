@@ -58,6 +58,22 @@ public final class RelayTest {
         check(Relay.allowed("POST","/api/loona/v1/media/abc-123/frame"));
         check(Relay.allowed("POST","/api/loona/v1/stop"));
         check(Relay.allowed("DELETE","/api/loona/v1/media/abc-123"));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] part = "abc".getBytes(ISO_8859_1);
+        Relay.forward(out, 200, "Content-Type: image/jpeg\r\n", 8, new ByteArrayInputStream(part));
+        check(out.toString("ISO-8859-1").endsWith("Content-Length: 8\r\n\r\nabc"));
+        out.reset();
+        Relay.forward(out, 200, "", -1, new ByteArrayInputStream(part));
+        check(out.toString("ISO-8859-1").endsWith("Transfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n"));
+        out.reset();
+        try {
+            Relay.forward(out, 200, "", -1, new InputStream() {
+                public int read() throws IOException { throw new IOException("upstream reset"); }
+            });
+            throw new AssertionError("upstream failure lost");
+        } catch (IOException expected) {
+            check(!out.toString("ISO-8859-1").endsWith("0\r\n\r\n"));
+        }
         System.out.println("OK: " + checks + " relay checks");
     }
 }

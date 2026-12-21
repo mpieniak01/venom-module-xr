@@ -341,8 +341,9 @@ async function main() {
       if (!pc && process.argv.includes("--wake")) run("shell", "input keyevent KEYCODE_WAKEUP");
       if (pc) await page.click("#usb-bench");
       else benchTab(origin.origin + key, "start");
+      owned = true;
       await preview(true);
-      active = owned = true;
+      active = true;
       for (let i = 0; i < 120 && !result && !interrupted; i++) {
         await sleep(250);
         // Synchronous ADB calls would stall the JPEG server during the 300 ms deadline.

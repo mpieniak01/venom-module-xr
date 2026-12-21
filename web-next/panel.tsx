@@ -311,6 +311,7 @@ export default function XRPanel({
         signal.throwIfAborted();
         pilot = await readPilot();
       }
+      signal.throwIfAborted();
       if (document.hidden || pilot.phase !== "reserved" || pilot.program_running || pilot.displaying) {
         setMessage(pilot.phase === "lost" || pilot.phase === "unavailable"
           ? labels.unavailable
@@ -321,8 +322,10 @@ export default function XRPanel({
       if (!opening.signal.aborted) setMessage(labels.unreachable);
       return;
     } finally {
-      openingPilot.current = null;
-      if (!opening.signal.aborted) setPending(false);
+      if (openingPilot.current === opening) {
+        openingPilot.current = null;
+        setPending(false);
+      }
     }
     const target = canvas.current!;
     const client = new LoonaMediaSession(

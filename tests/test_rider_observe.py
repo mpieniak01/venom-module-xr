@@ -125,10 +125,31 @@ def test_gaps_do_not_reuse_stop(monkeypatch, capsys, usb, recover):
     with httpx.Client(
         base_url="http://test", transport=httpx.MockTransport(respond)
     ) as client:
-        assert rider_observe.observe(client, stream, 2) == 2
+        assert rider_observe.observe(client, lambda: map(json.loads, stream), 2) == 2
     report = json.loads(capsys.readouterr().out)
     assert report["statusGaps"] >= 3
     assert report["stopped"] is recover
     assert report["inputSource"] == ("usb-keyboard" if usb else "quest-touch")
     assert not report["touchCorrelated"]
     assert not report["correlated"]
+
+
+def test_follow_first_session_and_skip_history(tmp_path):
+    directory = tmp_path / "logs"
+    poll = rider_observe.daily_log(directory)
+    assert list(poll()) == []
+    assert not directory.exists()
+    directory.mkdir()
+    now = rider_observe.datetime.now(rider_observe.timezone.utc)
+    path = directory / (now.date().isoformat() + ".jsonl")
+    path.write_bytes(b'{"seq":1}\n{"seq":')
+    assert list(poll()) == [{"seq": 1}]
+    with path.open("ab") as stream:
+        stream.write(b"2}\n")
+    assert list(poll()) == [{"seq": 2}]
+    assert list(poll()) == []
+    restart = rider_observe.daily_log(directory)
+    assert list(restart()) == []
+    with path.open("ab") as stream:
+        stream.write(b'{"seq":3}\n')
+    assert list(restart()) == [{"seq": 3}]

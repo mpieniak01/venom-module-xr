@@ -151,6 +151,7 @@ const powerLabels = {
 };
 type Source = {
   usb?: keyof typeof powerLabels;
+  usbReceived?: string;
   attempt?: { received: string; stage: string; error: string; rider?: boolean; focus?: boolean; visible?: boolean };
   session?: {
     touch?: TouchReport;
@@ -199,7 +200,9 @@ function attemptLabel(stage: string) {
 function Card({ name, data, source, now }: {
   name: string; data: Source; source: keyof Report; now: number;
 }) {
-  const { session: s, attempt: a, usb } = data;
+  const { session: s, attempt: a } = data;
+  const usbAge = data.usbReceived ? now - Date.parse(data.usbReceived) : Infinity;
+  const usb = usbAge >= 0 && usbAge < 8000 ? data.usb : undefined;
   const waiting = a && (!s || a.received > s.received) &&
     !["ended", "frame"].includes(a.stage);
   const age = s ? now - Date.parse(s.received) : Infinity;

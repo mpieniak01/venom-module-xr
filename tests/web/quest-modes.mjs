@@ -188,6 +188,21 @@ try {
     assert.deepEqual(await page.evaluate(() => window.requests), []);
   }
   assert.deepEqual(reservations, ["GET", "GET", "GET"]);
+  // Abort an in-flight reservation as if the page entered the back-forward cache.
+  const requestStarted = Promise.withResolvers();
+  await page.route("**/api/loona/v1/reservation", route => {
+    requestStarted.resolve();
+    return route.fulfill({ json: { phase: "reserving" } });
+  }, { times: 1 });
+  await loona.click();
+  await requestStarted.promise;
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  await loona.click();
+  await page.locator("[data-xr-physical]").waitFor();
+  assert.equal(reservations.length, 4);
   assert.deepEqual(unexpected, []);
   console.log("Quest main, Rider and library panels: WebXR recovery, offline, trusted gestures, robot switch, no PC fallback or real network");
 } finally {

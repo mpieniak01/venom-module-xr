@@ -36,7 +36,9 @@ const { outputFiles } = await build({
 });
 const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
 try {
-  const page = await browser.newPage({serviceWorkers:"block", ...(native ? {userAgent:"Mozilla/5.0 (Quest 3) OculusBrowser/40.0"} : {}), viewport:{width:720,height:540}});
+  const page = await browser.newPage({serviceWorkers:"block", ...(native ? {userAgent:"Mozilla/5.0 (Quest 3) OculusBrowser/40.0"} : {}), // IWER sizes the stereo framebuffer from the viewport. Keep SwiftShader
+    // responsive on CPU-only runners without changing the XR watchdog.
+    viewport: native ? {width:360,height:270} : {width:720,height:540}});
   page.setDefaultTimeout(5000);
   const origin = "http://127.0.0.1:47123";
   const calls = [], errors = [];
@@ -236,6 +238,16 @@ try {
     await gate.filter({hasText:"Gotowy"}).waitFor();
     assert.equal(await page.getByText(/tylko w symulacji/).count(),0);
     if (native) {
+      // The first recovered frame after the intentional stall can precede
+      // shader compilation. Wait for continuous neutral input before pressing gas.
+      await page.waitForFunction(() => {
+        const ready = document.querySelector("[data-xr-gate]")?.textContent.includes("Gotowy");
+        const now = performance.now();
+        if (!ready || now - window.lastPoll > 200) window.readySince = undefined;
+        window.lastPoll = now;
+        if (ready) window.readySince ??= now;
+        return now - window.readySince >= 400;
+      });
       const entries = await page.evaluate(()=>window.samples.filter(s=>s.stage));
       assert(entries.every(s=>validEntry(s) && (apk || s.target==="rider-live")));
       assert(entries.some(s=>s.stage==="granted"));
@@ -243,7 +255,11 @@ try {
     }
     // No motor request from preview, grip buttons, gas alone or braking.
     for (const key of ["e","o","u"]) await page.keyboard.down(key);
-    await gate.filter({hasText:"Gaz aktywny"}).waitFor();
+    await gate.filter({hasText:"Gaz aktywny"}).waitFor().catch(async error => {
+      console.error("Throttle input", { gate: await gate.textContent(), frames: seq, errors,
+        sample: await page.evaluate(() => window.samples.at(-1)) });
+      throw error;
+    });
     await page.waitForTimeout(800);
     await page.keyboard.down("q");
     await page.keyboard.down("w");

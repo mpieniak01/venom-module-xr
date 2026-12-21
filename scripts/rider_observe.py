@@ -116,7 +116,36 @@ def confirmed_stop(state):
     )
 
 
-def observe(client, log, seconds):
+def daily_log(directory):
+    """Tail from launch. The first record of a new UTC day creates the file."""
+    def today():
+        return directory / (datetime.now(timezone.utc).date().isoformat() + ".jsonl")
+
+    path = today()
+    try:
+        offset = path.stat().st_size
+    except FileNotFoundError:
+        offset = 0
+
+    def poll():
+        nonlocal path, offset
+        current = today()
+        if current != path:
+            path, offset = current, 0
+        try:
+            stream = path.open("rb")
+        except FileNotFoundError:
+            return
+        with stream:
+            stream.seek(offset)
+            while (line := stream.readline()).endswith(b"\n"):
+                offset = stream.tell()
+                yield json.loads(line)
+
+    return poll
+
+
+def observe(client, poll, seconds):
     import cv2
     import numpy as np
 
@@ -134,10 +163,7 @@ def observe(client, log, seconds):
     count = measured = gaps = 0
     stopped = baseline = False
     while time.monotonic() - start < seconds:
-        pos = log.tell()
-        while (line := log.readline()).endswith("\n"):
-            pos = log.tell()
-            row = json.loads(line)
+        for row in poll():
             report = row.get("riderAck")
             if report and row.get("quest") and not row.get("emulated"):
                 if panel and panel != report["panel"]:
@@ -151,7 +177,6 @@ def observe(client, log, seconds):
                         stopped = False
                         check = 0
                     deadline = time.monotonic() + 2
-        log.seek(pos)
         now = time.monotonic()
         if now >= check:
             state = read_safety(client, cfg["session"])
@@ -242,16 +267,8 @@ if __name__ == "__main__":
         "--seconds", type=int, default=60, choices=range(5, 181), metavar="5..180"
     )
     args = parser.parse_args()
-    path = (
-        Path.home()
-        / ".local/state/venom-xr"
-        / (datetime.now(timezone.utc).date().isoformat() + ".jsonl")
-    )
-    with (
-        path.open() as stream,
-        httpx.Client(
-            base_url="http://127.0.0.1:8800/api/v1/rider", timeout=2, trust_env=False
-        ) as http,
-    ):
-        stream.seek(0, 2)
-        raise SystemExit(observe(http, stream, args.seconds))
+    records = daily_log(Path.home() / ".local/state/venom-xr")
+    with httpx.Client(
+        base_url="http://127.0.0.1:8800/api/v1/rider", timeout=2, trust_env=False
+    ) as http:
+        raise SystemExit(observe(http, records, args.seconds))

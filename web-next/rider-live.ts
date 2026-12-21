@@ -218,8 +218,9 @@ export class RiderLiveSession {
     check(typeof on === "boolean" && !camera.offline && !activity.error &&
       (!camera.stale || (!on && activity.service_running === false)), "camera_unknown");
     if (!on) {
-      await this.json("/goal/s2_camera_preview", { enabled: true });
+      // Pi can start preview even if we lose its reply.
       this.cameraOwned = true;
+      await this.json("/goal/s2_camera_preview", { enabled: true });
     }
     check(!this.ended, "closed");
   }

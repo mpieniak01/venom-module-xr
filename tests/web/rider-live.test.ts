@@ -20,7 +20,7 @@ function fixture(previewOnly = false, directSight = false) {
     hold_timeout_ms: 500, hold_renewal_ms: 150, request_ttl_ms: 500,
   };
   const options = {
-    brokenBody: false, delayedFirst: false, warmup: 0, camera: false, owner: true, pending: false, offline: false,
+    losePreviewReply: false, brokenBody: false, delayedFirst: false, warmup: 0, camera: false, owner: true, pending: false, offline: false,
     conflict: "", rejectedAck: {} as Fields, brakeWait: undefined as Promise<void> | undefined,
     ack: {} as Fields, stop: true, wait: undefined as Promise<void> | undefined,
   };
@@ -69,6 +69,7 @@ function fixture(previewOnly = false, directSight = false) {
     const body = JSON.parse(String(init?.body));
     if (path === "/goal/s2_camera_preview") {
       options.camera = body.enabled;
+      if (body.enabled && options.losePreviewReply) throw new Error("lost preview response");
       return Response.json({ data: body });
     }
     assert.equal(path, "/control");
@@ -137,6 +138,15 @@ test("preview never arms or stops another panel and closes only its own preview"
     assert.equal(options.camera, existing);
     assert.equal(calls.filter(p => p === "/goal/s2_camera_preview").length, existing ? 0 : 2);
   }
+});
+
+test("lost preview reply still closes the camera without arming", async () => {
+  const {client, options, calls, commands} = fixture(true);
+  options.losePreviewReply = true;
+  await assert.rejects(client.open(), /lost preview response/);
+  assert.equal(options.camera, false);
+  assert.equal(calls.filter(p => p === "/goal/s2_camera_preview").length, 2);
+  assert.deepEqual(commands, []);
 });
 
 test("late preview frame can recover with a newer JPEG, never arming", async () => {

@@ -121,7 +121,7 @@ export async function readDashboard(
       const age = Date.now() - Date.parse(received);
       if (age >= 0 && age < 8000 &&
         ["standby", "mounted", "browser", "link", "unmounted", "override", "unknown", "unavailable"].includes(state))
-        result.quest.usb = state;
+        Object.assign(result.quest, { usb: state, usbReceived: received });
     } catch { /* Optional local reader. A missing sample says nothing about power. */ }
   }
   return result;

@@ -138,6 +138,8 @@ final class Relay {
         active.run();
         HttpsURLConnection conn = connect(path);
         conn.setRequestMethod(method);
+        // Keep wire lengths meaningful on Android (no transparent gzip).
+        conn.setRequestProperty("Accept-Encoding", "identity");
         for (String key : Arrays.asList("Content-Type","Accept","User-Agent","Accept-Language",
                 "X-Rider-Session","X-Rider-Device-Session")) {
             if (headers.containsKey(key)) conn.setRequestProperty(key, headers.get(key));
@@ -157,10 +159,36 @@ final class Relay {
             if (name.equals("content-type") || name.equals("server-timing") || name.startsWith("x-rider-") || name.startsWith("x-loona-"))
                 response.append(name).append(": ").append(h.getValue().get(0)).append("\r\n");
         }
-        reply(out, code, response.toString());
+        long responseSize = conn.getHeaderField("Transfer-Encoding") == null ? conn.getContentLengthLong() : -1;
         try (InputStream bytes = code >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
-            if (bytes != null) copy(bytes, out);
+            forward(out, code, response.toString(), responseSize, bytes);
         }
+    }
+
+    static void forward(OutputStream out, int code, String headers, long size, InputStream bytes) throws IOException {
+        if (code == 204 || code == 304) {
+            reply(out, code, headers);
+            return;
+        }
+        // A truncated fixed-length response must remain short. For unknown
+        // lengths send the final chunk only after a successful upstream EOF.
+        if (size >= 0) {
+            reply(out, code, headers + "Content-Length: " + size + "\r\n");
+            if (bytes != null) copy(bytes, out);
+            return;
+        }
+        reply(out, code, headers + "Transfer-Encoding: chunked\r\n");
+        if (bytes != null) {
+            byte[] buffer = new byte[32768];
+            for (int n; (n = bytes.read(buffer)) != -1;) {
+                if (n == 0) continue;
+                out.write((Integer.toHexString(n) + "\r\n").getBytes(ISO_8859_1));
+                out.write(buffer, 0, n);
+                out.write('\r');
+                out.write('\n');
+            }
+        }
+        out.write("0\r\n\r\n".getBytes(ISO_8859_1));
     }
 
     private static void copy(InputStream bytes, OutputStream out) throws IOException {
