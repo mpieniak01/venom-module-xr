@@ -244,7 +244,7 @@ export async function collectQuestScene(
                 preview.setStale(true);
                 if (currentStage !== "setup-confirm" && currentStage !== "setup-failed" && currentStage !== "setup-unavailable") stage(error.issue);
               }
-            } else if (snapshot && tracking && currentStage === "tracking") {
+            } else if (snapshot && tracking && !fresh) {
               fresh = true;
               preview.setStale(false);
               stage("captured", snapshot.layerCount);

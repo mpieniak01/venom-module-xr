@@ -105,6 +105,24 @@ try {
   });
   await page.locator('[data-capture-stage="captured"]').waitFor().catch(async error => { console.log(await page.locator("[data-capture-stage]").textContent(), errors); throw error; });
   assert.equal(await page.locator("[data-spatial-files]").count(), 0);
+  // Loss before a pause must not leave the frozen snapshot stale after tracking resumes.
+  await page.evaluate(() => { window.trackingLost = true; });
+  await page.locator('[data-capture-stage="tracking"]').waitFor();
+  await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 1));
+  await page.locator('[data-capture-stage="paused"]').waitFor();
+  const pausedDraws = await page.evaluate(() => {
+    window.device.controllers.right.updateButtonValue("a-button", 0);
+    window.trackingLost = false;
+    return window.drawCount;
+  });
+  await page.waitForFunction(count => window.drawCount > count, pausedDraws);
+  await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 1));
+  await page.locator('[data-capture-stage="captured"]').waitFor();
+  await page.waitForFunction(() => {
+    const counts = window.hudText.filter(text => text.startsWith("Płaszczyzny:"));
+    return counts.length && !counts.at(-1).includes("Dane nieświeże");
+  });
+  await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 0));
   await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
   await page.locator("[data-spatial-files]").waitFor();
 
