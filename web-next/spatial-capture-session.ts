@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { captureScene, captureControls, sceneLayers, hasSceneDetection, CaptureError, type SceneCapture, type SceneLayer } from "./spatial-capture";
 import { ScenePreview, type SurfaceAnnotation } from "./spatial-scene-preview";
+import { poseProgress, type Progress } from "./spatial-scan-transfer";
 import { captureMessage, type CaptureStage, type SpatialCaptureLabels } from "./spatial-capture-labels";
 
 export function startFailure(error: unknown): CaptureStage {
@@ -18,6 +19,8 @@ export async function collectQuestScene(
   signal: AbortSignal,
   onStage: (stage: CaptureStage, detail?: number) => void,
   labels: SpatialCaptureLabels,
+  report?: (progress: Progress) => void,
+  connection?: () => string,
 ): Promise<SceneCapture | null> {
   const renderer = new THREE.WebGLRenderer({ alpha: true });
   renderer.xr.enabled = true;
@@ -61,21 +64,23 @@ export async function collectQuestScene(
   const annotations: SurfaceAnnotation[] = [];
   const previousButtons = new Map<XRInputSource, boolean[]>();
   let lastHud = "";
+  let lastReport = -Infinity;
 
   function drawHud() {
     if (!context) return;
     const message = captureMessage(labels, currentStage, detail);
     const counts = labels.previewCounts(layers.filter(layer => layer.kind === "polygon").length, layers.filter(layer => layer.kind === "mesh").length, sectors.size, annotations.length, !fresh, limited);
+    const connectionText = connection?.() ?? "";
     const controlsText = currentStage === "empty" || currentStage === "setup-confirm"
       ? labels.roomHelp : labels.hudControls;
-    const signature = [message, counts, controlsText].join("|");
+    const signature = [message, counts, controlsText, connectionText].join("|");
     if (signature === lastHud) return;
     lastHud = signature;
     context.fillStyle = "#071728";
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = "#61f1cf";
     context.font = "bold 42px sans-serif";
-    context.fillText(labels.hudTitle, 30, 55);
+    context.fillText(labels.hudTitle + (connectionText ? " · " + connectionText : ""), 30, 55, canvas.width - 60);
     context.fillStyle = "#ebf7ff";
     context.font = "34px sans-serif";
     context.fillText(message, 30, 115, canvas.width - 60);
@@ -283,6 +288,11 @@ export async function collectQuestScene(
             }
           }
           pendingPoint = undefined;
+          if (report && time - lastReport >= 2000) {
+            lastReport = time;
+            const status = paused ? "paused" : !tracking || !fresh ? "unavailable" : "capturing";
+            report({status, accepted_count: fresh ? layers.length : 0, ...poseProgress(pose, "local-" + sessionId, time)});
+          }
           drawHud();
           renderer.render(scene, camera);
         } catch {

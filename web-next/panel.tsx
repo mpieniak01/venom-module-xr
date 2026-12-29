@@ -47,6 +47,9 @@ type PanelProps = Readonly<{
 
 export default function XRPanel(props: PanelProps) {
   const [spatialCapture, setSpatialCapture] = useState(false);
+  useEffect(() => {
+    if (/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(new URLSearchParams(location.search).get("session") ?? "")) setSpatialCapture(true);
+  }, []);
   if (spatialCapture) {
     const capture = <SpatialCapturePanel onBack={() => setSpatialCapture(false)} />;
     return new URLSearchParams(location.search).get("quest") === "1"
