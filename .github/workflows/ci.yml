@@ -62,6 +62,7 @@ jobs:
       - run: node tests/web/immersive.mjs
       - run: node tests/web/quest-loss.mjs
       - run: node tests/web/quest-modes.mjs
+      - run: node tests/web/quest-spatial.mjs
       - run: node tests/web/rider-device-mock.mjs --touch
       - run: node tests/web/rider-device-mock.mjs --keys
       - name: Replay the Quest course through the pilot and SDK offline

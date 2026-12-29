@@ -3,8 +3,59 @@
 The XR module can validate an SDK-neutral scene snapshot and produce the Vision
 spatial-map v1 document. The scene producer supplies vertices in its declared
 local frame, such as a Unity Scene/MRUK or OpenXR-based exporter. At this stage
-the conversion and synthetic fixtures work offline. Obtaining the real room
-scene on a headset requires a separate device integration.
+the conversion and synthetic fixtures work offline. The Quest Browser also
+has a direct WebXR producer described below. Physical headset qualification
+remains outstanding.
+
+## Quest Browser capture
+
+The XR panel (including the Quest library launcher at `/xr?quest=1`) now offers
+**Mapa przestrzenna** from its idle state. It opens a separate WebXR AR
+session without robot control or the Raw Camera Access feature.
+
+1. Complete Quest Space Setup (Settings → Boundary → Mixed Reality) and open
+   the Venom panel in Quest Browser over HTTPS.
+2. Select the spatial map panel and **Rozpocznij pozyskiwanie**. The browser
+   requests access to spatial setup data through required WebXR
+   `plane-detection`; `mesh-detection` is optional and checked at runtime.
+3. With the headset on, wait for the AR prompt and use the controller trigger
+   to read the current scene. If no planes or meshes are available, complete
+   Space Setup in the system settings and retry. The session reports empty,
+   unsupported, denied, tracking loss or invalid/oversized geometry separately.
+4. After the capture confirms the number of layers, press the trigger again
+   to finish. System exit, visibility loss or a reference-space reset before
+   finishing discards the capture.
+5. Download the map JSON and the separate headset pose JSON. Select the
+   current capture session in the Vision panel, choose source Quest and import
+   the map JSON; retain the pose file for calibration and qualification.
+
+The runtime supplies plane polygon points or mesh vertices/indices, along
+with object-space poses. The exporter transforms every vertex with those
+poses into the same WebXR `local` reference space and retains optional
+semantic labels. It exports a fresh map and origin ID per session because a
+new WebXR session does not establish a common spatial reference with a prior
+session. Object IDs are scoped to this snapshot. Coordinates remain metres,
+right/up/back, right-handed. The pose timestamp comes from the same
+`XRFrame` animation callback's monotonic clock. The scene's scan time is
+unknown, so its `captured_ms` remains null. Map creation time is epoch ms.
+Both documents have `pending` qualification. The browser imposes whole
+snapshot limits of 512 layers, 250,000 vertices and 500,000 triangles, and
+reserves room for normalized JSON overhead under the Vision 32 MiB limit.
+
+The download builds the M01 neutral map and matching pose record directly;
+the Python adapter below is useful for independent native producer files.
+There is no background capture, map upload, camera streaming, registration
+to a home frame or camera pose inference in the browser producer.
+
+Sources: [Meta Quest Browser Mixed Reality support](https://developers.meta.com/vr/documentation/web/webxr-mixed-reality/),
+[Meta scene understanding](https://developers.meta.com/vr/documentation/iwsdk/guides/11-scene-understanding/),
+[WebXR Plane Detection](https://immersive-web.github.io/plane-detection/).
+
+Offline checks cover the actual frame adapter and an IWER-assisted
+browser scenario with fixture scene, controller events, JSON downloads and
+cancellation. The browser's feature/permission grant, geometry quality,
+scale, orientation and repeatability still require a physical Quest check.
+The current Java launcher/Camera2 application has no native Scene SDK.
 
 ## Producer document
 
@@ -106,8 +157,8 @@ Scene export from real Quest hardware (M03 A) and validation of synchronized
 camera pose (M03 B) have no physical result from the synthetic adapter tests.
 Before using actual room points or pose records:
 
-1. Verify the supported scene/anchor API and spatial-data permissions for the
-   installed headset OS, Unity/OpenXR SDK or relevant native stack.
+1. Verify the WebXR spatial-data permission on Quest Browser and record the
+   headset/OS/browser versions, available plane and mesh features, and room setup.
 2. Produce an explicitly initiated local export of a single room. Check
    metre-scale dimensions, independent points and axis orientation. Record
    the source identity and frame/revision when repeating a scan.
@@ -117,5 +168,5 @@ Before using actual room points or pose records:
 4. Send qualified scene geometry and synchronized observations through the
    respective Vision imports once the corresponding contracts are available.
 
-XR's existing Camera2, WebXR and robot transports are unaffected by the
-offline adapter. It introduces no device connection or camera/robot command.
+XR's existing Camera2, WebXR camera and robot transports use their existing
+paths. Scene capture is an independent, explicitly initiated WebXR session.

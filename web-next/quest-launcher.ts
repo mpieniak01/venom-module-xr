@@ -1,6 +1,7 @@
 const labels = {
   pl: {
     title: "Wybierz robota fizycznego",
+    spatial: "Mapa przestrzenna",
     off: "Wyłączone", on: "Włączone",
     vision: "Vision · obiekty na obrazie robota w VR",
     followHelp: "Wskaż cel prawym Touch. Y na lewym wybiera lub anuluje cel. Wybór tylko podświetla obiekt. Aby zatrzymać napęd, naciśnij B.",
@@ -42,6 +43,7 @@ const labels = {
   },
   en: {
     title: "Choose a physical robot",
+    spatial: "Spatial map",
     off: "Off", on: "On",
     vision: "Vision · objects in the robot feed in VR",
     followHelp: "Point with the right Touch. Press Y on the left to select or clear a target. Selection only highlights the object. Press B to stop the drive.",
@@ -83,6 +85,7 @@ const labels = {
   },
   de: {
     title: "Echten Roboter auswählen",
+    spatial: "Raumkarte",
     off: "Aus", on: "Ein",
     vision: "Vision · Objekte im Roboterbild in VR",
     followHelp: "Mit dem rechten Touch zielen. Mit Y links ein Ziel auswählen oder abwählen. Die Auswahl hebt das Objekt nur hervor. Mit B den Antrieb stoppen.",

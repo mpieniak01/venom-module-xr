@@ -61,11 +61,12 @@ try {
     window.focused = false;
     document.hasFocus = () => window.focused;
     window.supported = false;
+    window.ar = false;
     window.requests = [];
     Object.defineProperty(navigator, "xr", { value: {
-      isSessionSupported: async mode => mode === "immersive-vr" && window.supported,
-      requestSession: async mode => {
-        window.requests.push({ mode, gesture: navigator.userActivation.isActive });
+      isSessionSupported: async mode => mode === "immersive-vr" ? window.supported : mode === "immersive-ar" && window.ar,
+      requestSession: async (mode, options) => {
+        window.requests.push({ mode, gesture: navigator.userActivation.isActive, ...(options ? { options } : {}) });
         throw new DOMException("Test rejection", "NotAllowedError");
       },
     } });
@@ -92,6 +93,28 @@ try {
     await page.addScriptTag({ content: outputFiles[0].text });
     await unsupported.waitFor();
     if (!dedicated) {
+      // The room-scene flow is independent from robots and Raw Camera Access.
+      await page.locator("[data-quest-spatial]").click();
+      await page.locator('[data-spatial-capability="unavailable"]').waitFor();
+      assert(await page.locator("[data-spatial-start]").isDisabled());
+      assert.equal(await page.locator("[data-spatial-files]").count(), 0);
+      assert.equal(await page.evaluate(() => window.requests.length), 0);
+      await page.getByRole("button", { name: "Powrót do XR" }).click();
+      await unsupported.waitFor();
+      await page.evaluate(() => { window.ar = true; });
+      await page.locator("[data-quest-spatial]").click();
+      await page.locator('[data-spatial-capability="possible"]').waitFor();
+      await page.locator("[data-spatial-start]").click();
+      await page.locator('[data-capture-stage="permission"]').waitFor();
+      assert.equal(await page.locator("[data-spatial-files]").count(), 0);
+      assert.deepEqual(await page.evaluate(() => window.requests), [{
+        mode: "immersive-ar", gesture: true,
+        options: { requiredFeatures: ["local", "plane-detection"], optionalFeatures: ["mesh-detection"] },
+      }]);
+      assert.equal(reservations.length, 0);
+      await page.evaluate(() => { window.ar = false; window.requests = []; });
+      await page.getByRole("button", { name: "Powrót do XR" }).click();
+      await unsupported.waitFor();
       await page.evaluate(() => { Object.defineProperty(window, "XRWebGLBinding", { value: undefined }); });
       await page.locator("[data-quest-vision]").click();
       await page.getByText(/Przeglądarka nie udostępnia/).waitFor();
