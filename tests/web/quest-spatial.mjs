@@ -38,6 +38,7 @@ try {
       ], "floor")]);
       trackedMeshes = new Set([new NativeMesh(translation,
         Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), Uint32Array.of(0, 1, 2), "wall")]);
+      constructor() { window.sceneApi = this; }
       render() {}
     });
     // IWER marks all XRSpace records emulated. The synthetic SEM fixture
@@ -103,6 +104,24 @@ try {
   });
   await page.locator('[data-capture-stage="captured"]').waitFor().catch(async error => { console.log(await page.locator("[data-capture-stage]").textContent(), errors); throw error; });
   assert.equal(await page.locator("[data-spatial-files]").count(), 0);
+  // Loss before a pause must not leave the frozen snapshot stale after tracking resumes.
+  await page.evaluate(() => { window.trackingLost = true; });
+  await page.locator('[data-capture-stage="tracking"]').waitFor();
+  await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 1));
+  await page.locator('[data-capture-stage="paused"]').waitFor();
+  const pausedDraws = await page.evaluate(() => {
+    window.device.controllers.right.updateButtonValue("a-button", 0);
+    window.trackingLost = false;
+    return window.drawCount;
+  });
+  await page.waitForFunction(count => window.drawCount > count, pausedDraws);
+  await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 1));
+  await page.locator('[data-capture-stage="captured"]').waitFor();
+  await page.waitForFunction(() => {
+    const counts = window.hudText.filter(text => text.startsWith("Płaszczyzny:"));
+    return counts.length && !counts.at(-1).includes("Dane nieświeże");
+  });
+  await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 0));
   await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
   await page.locator("[data-spatial-files]").waitFor();
 
@@ -131,6 +150,34 @@ try {
   await page.locator('[data-capture-stage="ready"]').waitFor();
   await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
   await page.locator('[data-capture-stage="captured"]').waitFor().catch(async error => { console.log(await page.locator("[data-capture-stage]").textContent(), errors); throw error; });
+  await page.evaluate(() => window.activeSession.end());
+  await page.locator('[data-capture-stage="cancelled"]').waitFor();
+  assert.equal(await page.locator("[data-spatial-files]").count(), 0);
+  // Empty scene uses an explicit two-grip confirmation and the actual session API.
+  await page.evaluate(() => {
+    window.originalPlanes = [...window.sceneApi.trackedPlanes];
+    window.originalMeshes = [...window.sceneApi.trackedMeshes];
+    window.sceneApi.trackedPlanes.clear();
+    window.sceneApi.trackedMeshes.clear();
+  });
+  await page.locator("[data-spatial-start]").click();
+  await page.locator('[data-capture-stage="empty"]').waitFor();
+  await page.evaluate(() => {
+    window.roomSetupCount = 0;
+    window.activeSession.initiateRoomCapture = async () => {
+      window.roomSetupCount++;
+      window.originalPlanes.forEach(p => window.sceneApi.trackedPlanes.add(p));
+      window.originalMeshes.forEach(p => window.sceneApi.trackedMeshes.add(p));
+    };
+    window.activeSession.dispatchEvent(new Event("squeeze"));
+  });
+  await page.locator('[data-capture-stage="setup-confirm"]').waitFor();
+  assert.equal(await page.evaluate(() => window.roomSetupCount), 0);
+  await page.evaluate(() => window.activeSession.dispatchEvent(new Event("squeeze")));
+  await page.locator('[data-capture-stage="ready"]').waitFor();
+  assert.equal(await page.evaluate(() => window.roomSetupCount), 1);
+  await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
+  await page.locator('[data-capture-stage="captured"]').waitFor();
   await page.evaluate(() => window.activeSession.end());
   await page.locator('[data-capture-stage="cancelled"]').waitFor();
   assert.equal(await page.locator("[data-spatial-files]").count(), 0);

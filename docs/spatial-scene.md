@@ -170,3 +170,13 @@ Before using actual room points or pose records:
 
 XR's existing Camera2, WebXR camera and robot transports use their existing
 paths. Scene capture is an independent, explicitly initiated WebXR session.
+
+## Scene preview and operator controls
+
+The immersive spatial mode overlays system plane outlines and mesh wireframes in the session-local space, refreshed at most twice per second before capture. The green heading denotes the tracked headset orientation, while the yellow ray originates from the tracked controller. The HUD reports available plane/mesh counts and distinct horizontal directions visited. Directions only describe headset orientation; room coverage remains unknown. Geometry from an unsuccessful refresh remains visibly dimmed.
+
+- First trigger captures a snapshot. Subsequent grip actions select actual intersections of a tracked controller ray with the captured surfaces; B undoes the last point. The separate annotations JSON identifies the snapshot map, revision, frame and observation clock. A pauses or resumes; left X toggles semantic labels. Trigger again to finish.
+- With empty scene data, grip twice to explicitly request system Space Setup, when the runtime exposes that API. After success the app rereads the scene and clears previous preview coverage. Otherwise use Quest settings. A reference-space reset or unexpected session exit cancels the recording.
+- Quest closed polygons are normalized only when the last source-space vertex exactly matches the first. Duplicate interior points and degenerate geometry are rejected.
+
+The IWER fixture verifies the browser capture and room-setup interaction with synthetic geometry. Real Quest performance, controller layout and room-capture permission behavior require hardware acceptance.
