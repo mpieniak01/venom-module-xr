@@ -1206,7 +1206,7 @@ function RobotXRPanel({
         <button type="button" data-quest-spatial="" disabled={pending || disconnected}
           style={button} onClick={() => {
             if (!requesting.current && !session.current && !media.current) onSpatialCapture();
-          }}>Mapa przestrzenna</button>
+          }}>{labels.spatial}</button>
       )}
       {quest && chooser && !camera && checked && (
         <button type="button" data-quest-vision="" disabled={pending || disconnected}

@@ -1,25 +1,7 @@
 import * as THREE from "three";
 import { captureScene, captureControls, hasSceneDetection, CaptureError, type SceneCapture } from "./spatial-capture";
 
-export type CaptureStage = "starting" | "ready" | "captured" | "empty" | "tracking" |
-  "invalid" | "limit" | "unavailable" | "cancelled" | "error" | "finished" | "permission";
-
-export function captureMessage(stage: CaptureStage, detail?: number) {
-  switch (stage) {
-    case "starting": return "Uruchamianie sesji AR i uprawnień…";
-    case "ready": return "Naciśnij spust, aby pobrać scenę";
-    case "captured": return "Zapisano warstwy: " + detail + ". Spust: zakończ i przygotuj pliki.";
-    case "empty": return "Brak geometrii. Uzupełnij Space Setup Questa i spróbuj ponownie.";
-    case "tracking": return "Brak śledzenia pozycji sceny. Rozejrzyj się i ponów spust.";
-    case "invalid": return "Nieprawidłowa geometria lub pozycja. Ponów spust.";
-    case "limit": return "Scena przekracza limit eksportu. Zakończ sesję.";
-    case "unavailable": return "WebXR nie udostępnia geometrii sceny lub wymaganej funkcji.";
-    case "cancelled": return "Sesja przerwana. Brak plików do eksportu.";
-    case "error": return "Nie udało się uruchomić pozyskiwania sceny.";
-    case "permission": return "Brak zgody lub dostępu do danych przestrzennych WebXR.";
-    case "finished": return "Scena gotowa do zapisania na urządzeniu.";
-  }
-}
+import { captureMessage, type CaptureStage, type SpatialCaptureLabels } from "./spatial-capture-labels";
 
 export function startFailure(error: unknown): CaptureStage {
   if (error instanceof DOMException) {
@@ -33,6 +15,7 @@ export async function collectQuestScene(
   session: XRSession,
   signal: AbortSignal,
   onStage: (stage: CaptureStage, detail?: number) => void,
+  labels: SpatialCaptureLabels,
 ): Promise<SceneCapture | null> {
   const renderer = new THREE.WebGLRenderer({ alpha: true });
   renderer.xr.enabled = true;
@@ -69,11 +52,11 @@ export async function collectQuestScene(
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = "#61f1cf";
     context.font = "bold 50px sans-serif";
-    context.fillText("Venom · Mapa przestrzenna", 30, 70);
+    context.fillText(labels.hudTitle, 30, 70);
     context.fillStyle = "#ebf7ff";
     context.font = "34px sans-serif";
-    context.fillText(captureMessage(value, detail), 30, 145, canvas.width - 60);
-    context.fillText("Wyjdź systemowym menu, aby anulować", 30, 230);
+    context.fillText(captureMessage(labels, value, detail), 30, 145, canvas.width - 60);
+    context.fillText(labels.hudCancel, 30, 230);
     texture.needsUpdate = true;
   }
 
@@ -147,11 +130,12 @@ export async function collectQuestScene(
             stage(error.issue);
           }
           const pose = frame.getViewerPose(space);
-          if (!pose) return;
-          const { position, orientation } = pose.transform;
-          hud.position.set(position.x, position.y, position.z);
-          hud.quaternion.set(orientation.x, orientation.y, orientation.z, orientation.w);
-          hud.translateZ(-1.6);
+          if (pose) {
+            const { position, orientation } = pose.transform;
+            hud.position.set(position.x, position.y, position.z);
+            hud.quaternion.set(orientation.x, orientation.y, orientation.z, orientation.w);
+            hud.translateZ(-1.6);
+          }
           renderer.render(scene, camera);
         } catch {
           cancel("error");

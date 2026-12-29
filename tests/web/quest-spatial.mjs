@@ -48,6 +48,25 @@ try {
       if (pose) Object.defineProperty(pose, "emulatedPosition", { value: false });
       return pose;
     };
+    const getViewerPose = XRFrame.prototype.getViewerPose;
+    window.trackingLost = false;
+    XRFrame.prototype.getViewerPose = function(space) {
+      return window.trackingLost ? null : getViewerPose.call(this, space);
+    };
+    window.hudText = [];
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function(text, ...args) {
+      if (this.canvas.width === 1200 && this.canvas.height === 300) window.hudText.push(text);
+      return fillText.call(this, text, ...args);
+    };
+    window.drawCount = 0;
+    for (const name of ["drawElements", "drawArrays"]) {
+      const draw = WebGL2RenderingContext.prototype[name];
+      WebGL2RenderingContext.prototype[name] = function(...args) {
+        window.drawCount++;
+        return draw.apply(this, args);
+      };
+    }
     const request = navigator.xr.requestSession.bind(navigator.xr);
     navigator.xr.requestSession = async (...args) => {
       window.activeSession = await request(...args);
@@ -57,13 +76,31 @@ try {
   await page.addScriptTag({ content: await bundle(`
     import {createRoot} from "react-dom/client";
     import XRPanel from "./web-next/panel";
-    createRoot(document.querySelector("main")).render(<XRPanel saveAction={async () => {}} />);
+    const root = createRoot(document.querySelector("main"));
+    window.mountXR = lang => {
+      document.documentElement.lang = lang;
+      root.render(<XRPanel key={lang} saveAction={async () => {}} />);
+    };
+    window.mountXR("pl");
   `) });
   await page.locator("[data-quest-spatial]").click();
   await page.locator('[data-spatial-capability="possible"]').waitFor();
   await page.locator("[data-spatial-start]").click();
   await page.locator('[data-capture-stage="ready"]').waitFor();
-  await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
+  await page.waitForFunction(() => window.drawCount > 0);
+  const previousDraws = await page.evaluate(() => {
+    window.trackingLost = true;
+    window.activeSession.dispatchEvent(new Event("select"));
+    return window.drawCount;
+  });
+  await page.locator('[data-capture-stage="tracking"]').waitFor();
+  await page.waitForFunction(previous => window.drawCount > previous, previousDraws);
+  assert(await page.evaluate(() => window.hudText.some(text => text.includes("Brak śledzenia pozycji sceny"))));
+  assert.equal(await page.locator("[data-spatial-files]").count(), 0);
+  await page.evaluate(() => {
+    window.trackingLost = false;
+    window.activeSession.dispatchEvent(new Event("select"));
+  });
   await page.locator('[data-capture-stage="captured"]').waitFor().catch(async error => { console.log(await page.locator("[data-capture-stage]").textContent(), errors); throw error; });
   assert.equal(await page.locator("[data-spatial-files]").count(), 0);
   await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
@@ -97,6 +134,21 @@ try {
   await page.evaluate(() => window.activeSession.end());
   await page.locator('[data-capture-stage="cancelled"]').waitFor();
   assert.equal(await page.locator("[data-spatial-files]").count(), 0);
+  for (const [locale, entry, start, ready, cancelled] of [
+    ["en-GB", "Spatial map", "Start capture", "Press the trigger to capture the scene", "Session cancelled. No files to export."],
+    ["de-DE", "Raumkarte", "Erfassung starten", "Trigger drücken, um die Szene zu erfassen", "Sitzung abgebrochen. Keine Dateien zum Exportieren."],
+  ]) {
+    await page.evaluate(lang => window.mountXR(lang), locale);
+    await page.getByRole("button", { name: entry }).click();
+    await page.locator('[data-spatial-capability="possible"]').waitFor();
+    await page.getByRole("button", { name: start }).click();
+    await page.locator('[data-capture-stage="ready"]').waitFor();
+    assert.equal(await page.locator('[data-capture-stage="ready"]').textContent(), ready);
+    assert(await page.evaluate(text => window.hudText.includes(text), ready));
+    await page.evaluate(() => window.activeSession.end());
+    await page.locator('[data-capture-stage="cancelled"]').waitFor();
+    assert.equal(await page.locator('[data-capture-stage="cancelled"]').textContent(), cancelled);
+  }
   assert.deepEqual(requests, []);
   assert.deepEqual(errors, []);
   console.log("Quest scene WebXR: real frame adapters, explicit select/finish, downloadable map and headset pose, cancellation, no network");

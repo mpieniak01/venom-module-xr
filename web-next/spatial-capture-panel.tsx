@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { captureMessage, collectQuestScene, startFailure, type CaptureStage } from "./spatial-capture-session";
+import { collectQuestScene, startFailure } from "./spatial-capture-session";
+import { captureMessage, spatialCaptureLabels, type CaptureStage } from "./spatial-capture-labels";
 import type { SceneCapture } from "./spatial-capture";
 
 function download(name: string, content: string) {
@@ -22,6 +23,7 @@ const button = {
 };
 
 export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
+  const [labels, setLabels] = useState(() => spatialCaptureLabels("pl"));
   const controller = useRef<AbortController | null>(null);
   const [capability, setCapability] = useState<"checking" | "possible" | "unavailable">("checking");
   const [stage, setStage] = useState<CaptureStage | null>(null);
@@ -30,6 +32,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
   const [capture, setCapture] = useState<SceneCapture | null>(null);
 
   useEffect(() => {
+    setLabels(spatialCaptureLabels(document.documentElement.lang));
     let mounted = true;
     const detect = async () => {
       try {
@@ -68,7 +71,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
           setStage(value);
           setStageDetail(detail);
         }
-      });
+      }, labels);
       if (!operation.signal.aborted) setCapture(result);
     } catch (error) {
       if (!operation.signal.aborted) setStage(startFailure(error));
@@ -88,32 +91,27 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
       padding: "24px 16px", textAlign: "center", fontFamily: "system-ui",
     }}>
       <div style={{ maxWidth: 760, margin: "auto" }}>
-        <h1>Venom XR · Mapa przestrzenna</h1>
-        <p>Uzupełnij Space Setup w ustawieniach Questa. Następnie zaakceptuj dostęp do danych przestrzennych w Quest Browser.</p>
-        <p>W goglach naciśnij spust raz, aby pobrać aktualnie wykryte powierzchnie lub siatkę oraz pozycję headsetu.
-          Ponowne naciśnięcie po udanym odczycie kończy sesję i udostępnia pliki.</p>
-        <p>Wyjście systemowym menu przed zakończeniem anuluje zapis. Mapa zachowuje lokalny układ WebXR w metrach, a pozycja headsetu pozostaje osobnym plikiem.</p>
-        <p data-spatial-capability={capability}>
-          {capability === "checking" ? "Sprawdzam obsługę WebXR AR…"
-            : capability === "possible" ? "WebXR AR dostępne. Dostęp do sceny zostanie sprawdzony przy wejściu."
-              : "Pozyskiwanie sceny niedostępne. Otwórz tę stronę w Quest Browser przez HTTPS."}
-        </p>
+        <h1>{labels.title}</h1>
+        <p>{labels.setup}</p>
+        <p>{labels.instructions}</p>
+        <p>{labels.exitHelp}</p>
+        <p data-spatial-capability={capability}>{labels.capability[capability]}</p>
         <div>
           <button type="button" style={button} data-spatial-start="" disabled={busy || capability !== "possible"}
-            onClick={() => void start()}>Rozpocznij pozyskiwanie</button>
-          {busy && <button type="button" style={button} onClick={() => controller.current?.abort()}>Anuluj</button>}
-          <button type="button" style={button} disabled={busy} onClick={onBack}>Powrót do XR</button>
+            onClick={() => void start()}>{labels.start}</button>
+          {busy && <button type="button" style={button} onClick={() => controller.current?.abort()}>{labels.cancel}</button>}
+          <button type="button" style={button} disabled={busy} onClick={onBack}>{labels.back}</button>
         </div>
-        {stage && <p role="status" data-capture-stage={stage}>{captureMessage(stage, stageDetail)}</p>}
+        {stage && <p role="status" data-capture-stage={stage}>{captureMessage(labels, stage, stageDetail)}</p>}
         {capture && (
           <section data-spatial-files="">
-            <h2>Eksport lokalny</h2>
-            <p>{capture.layerCount} warstw · pozycja headsetu {capture.tracking === "tracked" ? "śledzona" : "ograniczona"} · kwalifikacja pending.</p>
+            <h2>{labels.exportTitle}</h2>
+            <p>{labels.exportInfo(capture.layerCount, capture.tracking === "tracked")}</p>
             <button type="button" style={button}
-              onClick={() => download(capture.mapId + ".map.json", capture.map)}>Pobierz mapę JSON</button>
+              onClick={() => download(capture.mapId + ".map.json", capture.map)}>{labels.downloadMap}</button>
             <button type="button" style={button}
-              onClick={() => download(capture.mapId + ".poses.json", capture.poses)}>Pobierz pozycję headsetu</button>
-            <p>W panelu Vision wybierz sesję pozyskania i zaimportuj plik mapy ze źródłem Quest. Plik pozycji zachowaj do przyszłej kalibracji.</p>
+              onClick={() => download(capture.mapId + ".poses.json", capture.poses)}>{labels.downloadPose}</button>
+            <p>{labels.importHelp}</p>
           </section>
         )}
       </div>
