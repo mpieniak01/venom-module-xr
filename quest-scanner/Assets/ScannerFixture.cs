@@ -15,6 +15,8 @@ namespace Venom.QuestScanner
                 geometry.TryAdd(vertices, new[] { 0, 1, 3 }) || geometry.TryAdd(vertices, new[] { 0, 0, 1 }) ||
                 geometry.TryAdd(vertices, semantic: "bad/label") ||
                 geometry.TryAdd(new[] { Vector3.zero, Vector3.zero, Vector3.zero }) ||
+                geometry.TryAdd(new[] { Vector3.zero, Vector3.right, Vector3.up, Vector3.right }) ||
+                geometry.TryAdd(new[] { Vector3.zero, Vector3.right, 2 * Vector3.right }) ||
                 geometry.TryAdd(new[] { new Vector3(float.NaN, 0, 0), Vector3.right, Vector3.up }))
                 throw new InvalidOperationException("Geometry fixture failed.");
             string json = geometry.Export(Guid.Empty, 1234);

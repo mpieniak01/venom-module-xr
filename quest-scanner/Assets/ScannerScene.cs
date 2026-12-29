@@ -223,7 +223,7 @@ namespace Venom.QuestScanner
                 using var buffer = new NativeArray<Vector2>(count, Allocator.Temp);
                 if (plane.TryGetBoundaryPoints(buffer))
                 {
-                    if (count > 3 && buffer[0] == buffer[count - 1]) count--;
+                    if (count > 3 && buffer[0].Equals(buffer[count - 1])) count--;
                     var vertices = new Vector3[count];
                     for (int i = 0; i < count; i++)
                         vertices[i] = position + rotation * new Vector3(buffer[i].x, buffer[i].y, 0);

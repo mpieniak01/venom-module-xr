@@ -32,7 +32,8 @@ namespace Venom.QuestScanner
             foreach (var vertex in vertices)
                 if (!Finite(vertex.x) || !Finite(vertex.y) || !Finite(vertex.z))
                     return false;
-            if (new HashSet<Vector3>(vertices).Count < 3)
+            int distinct = new HashSet<Vector3>(vertices).Count;
+            if (distinct < 3 || (indices == null && (distinct != vertices.Length || !HasArea(vertices))))
                 return false;
             if (indices != null)
             {
@@ -55,6 +56,26 @@ namespace Venom.QuestScanner
             VertexCount += vertices.Length;
             FaceCount += (indices?.Length ?? 0) / 3;
             return true;
+        }
+
+        private static bool HasArea(Vector3[] vertices)
+        {
+            // Use relative double-precision coordinates to avoid cancellation
+            // from a translated tracking-space origin.
+            Vector3 origin = vertices[0];
+            double areaX = 0, areaY = 0, areaZ = 0, extentSquared = 0;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                Vector3 a = vertices[i];
+                Vector3 b = vertices[(i + 1) % vertices.Length];
+                double ax = (double)a.x - origin.x, ay = (double)a.y - origin.y, az = (double)a.z - origin.z;
+                double bx = (double)b.x - origin.x, by = (double)b.y - origin.y, bz = (double)b.z - origin.z;
+                areaX += ay * bz - az * by;
+                areaY += az * bx - ax * bz;
+                areaZ += ax * by - ay * bx;
+                extentSquared = Math.Max(extentSquared, ax * ax + ay * ay + az * az);
+            }
+            return Math.Sqrt(areaX * areaX + areaY * areaY + areaZ * areaZ) > extentSquared * 1e-10;
         }
 
         private static bool Finite(float value) =>
