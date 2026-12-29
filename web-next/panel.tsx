@@ -18,6 +18,7 @@ import { Simulator, profiles, robots, type Robot } from "./controls";
 import { driveLabels } from "./physical";
 import { launcherLabels } from "./quest-launcher";
 import { drawHUD, width, height, screen } from "./hud";
+import { SpatialCapturePanel } from "./spatial-capture-panel";
 
 function resumeVideo(element: HTMLVideoElement | null) {
   if (element?.srcObject && element.paused) {
@@ -44,11 +45,23 @@ type PanelProps = Readonly<{
   saveAction?: (item: object) => Promise<void>;
 }>;
 
-export default function XRPanel({
+export default function XRPanel(props: PanelProps) {
+  const [spatialCapture, setSpatialCapture] = useState(false);
+  if (spatialCapture) {
+    const capture = <SpatialCapturePanel onBack={() => setSpatialCapture(false)} />;
+    return new URLSearchParams(location.search).get("quest") === "1"
+      ? createPortal(<div style={{ position: "fixed", inset: 0, zIndex: 10000, overflow: "auto" }}>{capture}</div>, document.body)
+      : capture;
+  }
+  return <RobotXRPanel {...props} onSpatialCapture={() => setSpatialCapture(true)} />;
+}
+
+function RobotXRPanel({
   saveAction = postTelemetry,
   readAction,
   superviseAction = exchange,
-}: PanelProps) {
+  onSpatialCapture,
+}: PanelProps & { onSpatialCapture: () => void }) {
   const [vision, setVision] = useState(false);
   const [launcher, setLauncher] = useState(false);
   const [disconnected, setDisconnected] = useState(false);
@@ -1189,6 +1202,12 @@ export default function XRPanel({
         </button>
       </div>
       {visionSwitch}
+      {quest && chooser && !camera && !riderLive && !riderDemo && checked && (
+        <button type="button" data-quest-spatial="" disabled={pending || disconnected}
+          style={button} onClick={() => {
+            if (!requesting.current && !session.current && !media.current) onSpatialCapture();
+          }}>Mapa przestrzenna</button>
+      )}
       {quest && chooser && !camera && checked && (
         <button type="button" data-quest-vision="" disabled={pending || disconnected}
           style={button} onClick={() => void previewQuestCamera()}>{labels.headset}</button>
