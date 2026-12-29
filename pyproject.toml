@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "venom-module-xr"
 version = "0.4.0"
 requires-python = ">=3.13"
-dependencies = ["fastapi>=0.115"]
+dependencies = ["fastapi>=0.115", "pydantic>=2.0"]
 
 [tool.setuptools.packages.find]
 include = ["venom_module_xr*"]
