@@ -1,5 +1,5 @@
 export type CaptureStage = "starting" | "ready" | "captured" | "empty" | "tracking" |
-  "invalid" | "limit" | "unavailable" | "cancelled" | "error" | "finished" | "permission";
+  "invalid" | "pose" | "limit" | "unavailable" | "cancelled" | "error" | "finished" | "permission";
 
 const labels = {
   pl: {
@@ -28,7 +28,8 @@ const labels = {
       ready: "Naciśnij spust, aby pobrać scenę",
       empty: "Brak geometrii. Uzupełnij Space Setup Questa i spróbuj ponownie.",
       tracking: "Brak śledzenia pozycji sceny. Rozejrzyj się i ponów spust.",
-      invalid: "Nieprawidłowa geometria lub pozycja. Ponów spust.",
+      invalid: "Nieprawidłowa geometria. Ponów spust.",
+      pose: "Nieprawidłowa pozycja sceny lub headsetu. Ponów spust.",
       limit: "Scena przekracza limit eksportu. Zakończ sesję.",
       unavailable: "WebXR nie udostępnia geometrii sceny lub wymaganej funkcji.",
       cancelled: "Sesja przerwana. Brak plików do eksportu.",
@@ -63,7 +64,8 @@ const labels = {
       ready: "Press the trigger to capture the scene",
       empty: "No geometry. Complete Quest Space Setup and try again.",
       tracking: "Scene position tracking unavailable. Look around and press the trigger again.",
-      invalid: "Invalid geometry or pose. Press the trigger again.",
+      invalid: "Invalid geometry. Press the trigger again.",
+      pose: "Invalid scene or headset pose. Press the trigger again.",
       limit: "The scene exceeds the export limit. End the session.",
       unavailable: "WebXR does not expose scene geometry or a required feature.",
       cancelled: "Session cancelled. No files to export.",
@@ -98,7 +100,8 @@ const labels = {
       ready: "Trigger drücken, um die Szene zu erfassen",
       empty: "Keine Geometrie. Quest Space Setup abschließen und erneut versuchen.",
       tracking: "Szenenpositionsverfolgung nicht verfügbar. Umschauen und erneut den Trigger drücken.",
-      invalid: "Ungültige Geometrie oder Pose. Trigger erneut drücken.",
+      invalid: "Ungültige Geometrie. Trigger erneut drücken.",
+      pose: "Ungültige Szenen- oder Headset-Pose. Trigger erneut drücken.",
       limit: "Die Szene überschreitet das Exportlimit. Sitzung beenden.",
       unavailable: "WebXR stellt keine Szenengeometrie oder erforderliche Funktion bereit.",
       cancelled: "Sitzung abgebrochen. Keine Dateien zum Exportieren.",

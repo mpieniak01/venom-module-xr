@@ -34,7 +34,7 @@ try {
     window.device.installSEM(class {
       environmentCanvas = document.createElement("canvas");
       trackedPlanes = new Set([new NativePlane(translation, [
-        new DOMPointReadOnly(0, 0, 0), new DOMPointReadOnly(1, 0, 0), new DOMPointReadOnly(0, 0, 1)
+        new DOMPointReadOnly(0, 0, 0), new DOMPointReadOnly(1, 0, 0), new DOMPointReadOnly(1, 0, 1), new DOMPointReadOnly(0, 0, 1), new DOMPointReadOnly(0, 0, 0)
       ], "floor")]);
       trackedMeshes = new Set([new NativeMesh(translation,
         Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), Uint32Array.of(0, 1, 2), "wall")]);
@@ -117,7 +117,7 @@ try {
   assert.equal(map.document.layers[0].semantic, "floor");
   // IWER local origin is at the initial viewer height (1.6 m).
   const rounded = map.document.layers[0].vertices.map(vertex => vertex.map(value => Math.round(value * 1000) / 1000));
-  assert.deepEqual(rounded, [[2, -0.6, -3], [3, -0.6, -3], [2, -0.6, -2]]);
+  assert.deepEqual(rounded, [[2, -0.6, -3], [3, -0.6, -3], [3, -0.6, -2], [2, -0.6, -2]]);
   assert.equal(map.document.layers[1].semantic, "wall");
   assert.deepEqual(map.document.layers[1].triangles, [[0, 1, 2]]);
   assert.equal(map.document.status, "pending");

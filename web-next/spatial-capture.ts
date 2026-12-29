@@ -13,7 +13,7 @@ type Layer = {
   semantic?: string;
 };
 
-export type CaptureIssue = "unavailable" | "empty" | "tracking" | "invalid" | "limit";
+export type CaptureIssue = "unavailable" | "empty" | "tracking" | "pose" | "invalid" | "limit";
 export class CaptureError extends Error {
   readonly issue: CaptureIssue;
   constructor(issue: CaptureIssue) {
@@ -22,9 +22,9 @@ export class CaptureError extends Error {
   }
 }
 
-function point(x: number, y: number, z: number): Point {
+function point(x: number, y: number, z: number, issue: CaptureIssue = "invalid"): Point {
   if (![x, y, z].every(value => Number.isFinite(value) && Math.abs(value) <= 1e9))
-    throw new CaptureError("invalid");
+    throw new CaptureError(issue);
   return [x, y, z];
 }
 
@@ -43,7 +43,16 @@ function objectMatrix(frame: XRFrame, object: XRSpace, reference: XRReferenceSpa
   if (matrix.length !== 16 || !matrix.every(Number.isFinite) ||
       Math.abs(matrix[3]) > 1e-6 || Math.abs(matrix[7]) > 1e-6 ||
       Math.abs(matrix[11]) > 1e-6 || Math.abs(matrix[15] - 1) > 1e-6)
-    throw new CaptureError("invalid");
+    throw new CaptureError("pose");
+  const x = [matrix[0], matrix[1], matrix[2]];
+  const y = [matrix[4], matrix[5], matrix[6]];
+  const z = [matrix[8], matrix[9], matrix[10]];
+  const dot = (a: number[], b: number[]) => a.reduce((sum, value, i) => sum + value * b[i], 0);
+  const cross = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+  if ([x, y, z].some(axis => Math.abs(dot(axis, axis) - 1) > 1e-4) ||
+      Math.abs(dot(x, y)) > 1e-4 || Math.abs(dot(x, z)) > 1e-4 ||
+      Math.abs(dot(y, z)) > 1e-4 || Math.abs(dot(cross, z) - 1) > 1e-4)
+    throw new CaptureError("pose");
   return matrix;
 }
 
@@ -54,9 +63,30 @@ function semantic(label: string | null | undefined) {
 
 function planarLayer(frame: XRFrame, reference: XRReferenceSpace, plane: XRPlane, index: number): Layer {
   const matrix = objectMatrix(frame, plane.planeSpace, reference);
-  const vertices = Array.from(plane.polygon, p => transform(matrix, p.x, p.y, p.z));
+  const points = Array.from(plane.polygon, p => point(p.x, p.y, p.z));
+  const first = points[0];
+  const last = points.at(-1);
+  // Some Quest runtimes return an explicitly closed ring. Remove only one exact
+  // closing vertex in the source space; duplicate interior vertices are invalid.
+  if (points.length > 1 && last && first.every((value, i) => last[i] === value)) points.pop();
+  const vertices = points.map(p => transform(matrix, ...p));
   const distinct = new Set(vertices.map(vertex => vertex.join(",")));
   if (vertices.length < 3 || distinct.size !== vertices.length) throw new CaptureError("invalid");
+  // Accumulate the oriented area relative to the first vertex, avoiding
+  // cancellation from the reference space's absolute translation.
+  const origin = vertices[0];
+  const relative = vertices.map(p => p.map((value, i) => value - origin[i]));
+  const area = [0, 0, 0];
+  let extent = 0;
+  for (let i = 0; i < relative.length; i++) {
+    const [ax, ay, az] = relative[i];
+    const [bx, by, bz] = relative[(i + 1) % relative.length];
+    area[0] += ay * bz - az * by;
+    area[1] += az * bx - ax * bz;
+    area[2] += ax * by - ay * bx;
+    extent = Math.max(extent, Math.hypot(ax, ay, az));
+  }
+  if (Math.hypot(...area) <= extent * extent * 1e-10) throw new CaptureError("invalid");
   return { layer_id: "plane-" + index, kind: "polygon", vertices, ...semantic(plane.semanticLabel) };
 }
 
@@ -145,7 +175,7 @@ export function captureScene(
   const { position, orientation } = viewer.transform;
   const rotation = [orientation.x, orientation.y, orientation.z, orientation.w];
   if (!rotation.every(Number.isFinite) || Math.abs(Math.hypot(...rotation) - 1) > 0.001)
-    throw new CaptureError("invalid");
+    throw new CaptureError("pose");
 
   const mapId = "quest-webxr-" + sessionId;
   const revision = "capture-1";
@@ -174,7 +204,7 @@ export function captureScene(
       pose_kind: "headset", source_api: "webxr", sensor_id: "quest-headset",
       session_id: sessionId, frame_id: spatialFrame.id, clock_id: "webxr-frame-monotonic",
       captured_ms: frameTime, capture_sequence: 1, tracking_state: tracking,
-      position: point(position.x, position.y, position.z), rotation_xyzw: rotation,
+      position: point(position.x, position.y, position.z, "pose"), rotation_xyzw: rotation,
     }],
   };
   return { map: encode(map), poses: encode(poses), mapId, layerCount: layers.length, tracking };

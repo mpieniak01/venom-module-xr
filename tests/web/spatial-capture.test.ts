@@ -121,3 +121,27 @@ test("select queues one real frame and a second explicit select finishes", () =>
   controls.reset();
   assert.equal(controls.result(), null);
 });
+
+test("Quest closed rings drop exactly one matching endpoint in source space", () => {
+  const polygon = [...plane.polygon.slice(0, 2), { x: 1, y: 0, z: 1 }, plane.polygon[2]];
+  const withPolygon = (points: typeof polygon) => read(frame({ detectedPlanes: new Set([{ ...plane, polygon: points }]) }));
+  assert.deepEqual(withPolygon([...polygon, polygon[0]]), withPolygon(polygon));
+  assert.equal(JSON.parse(withPolygon(polygon).map).layers[0].vertices.length, 4);
+  assert.throws(() => withPolygon([...polygon, polygon[0], polygon[0]]), errorCode("invalid"));
+  assert.throws(() => withPolygon([polygon[0], polygon[1], polygon[0], ...polygon.slice(2)]), errorCode("invalid"));
+  assert.throws(() => withPolygon([{x:0,y:0,z:0},{x:1,y:0,z:0},{x:2,y:0,z:0}]), errorCode("invalid"));
+  assert.equal(JSON.parse(withPolygon([...polygon, { x: 0, y: 0, z: 0.00001 }]).map).layers[0].vertices.length, 5);
+});
+
+test("malformed reference transforms and viewer poses have a distinct status", () => {
+  const reflection = Float32Array.from(identity);
+  reflection[0] = -1;
+  assert.throws(() => read(frame({ getPose: () => ({ transform: { matrix: reflection } }) })), errorCode("pose"));
+  const nonfinite = Float32Array.from(identity);
+  nonfinite[12] = NaN;
+  assert.throws(() => read(frame({ getPose: () => ({ transform: { matrix: nonfinite } }) })), errorCode("pose"));
+  const scale = Float32Array.from(identity);
+  scale[0] = 2;
+  assert.throws(() => read(frame({ getPose: () => ({ transform: { matrix: scale } }) })), errorCode("pose"));
+  assert.throws(() => read(frame({ getViewerPose: () => ({ ...viewer, transform: { ...viewer.transform, orientation: {x: 0,y: 0,z: 0,w: 2} } }) })), errorCode("pose"));
+});
