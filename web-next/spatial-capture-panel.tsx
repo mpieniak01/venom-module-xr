@@ -94,7 +94,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
         <h1>{labels.title}</h1>
         <p>{labels.setup}</p>
         <p>{labels.instructions}</p>
-        <p>{labels.exitHelp}</p>
+        <p>{labels.exitHelp}</p><p>{labels.previewHelp}</p><p>{labels.hudControls}</p>
         <p data-spatial-capability={capability}>{labels.capability[capability]}</p>
         <div>
           <button type="button" style={button} data-spatial-start="" disabled={busy || capability !== "possible"}
@@ -111,6 +111,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
               onClick={() => download(capture.mapId + ".map.json", capture.map)}>{labels.downloadMap}</button>
             <button type="button" style={button}
               onClick={() => download(capture.mapId + ".poses.json", capture.poses)}>{labels.downloadPose}</button>
+            {capture.annotations && <button type="button" style={button} onClick={() => download(capture.mapId + ".annotations.json", capture.annotations!)}>{labels.downloadAnnotations}</button>}
             <p>{labels.importHelp}</p>
           </section>
         )}

@@ -1,5 +1,5 @@
 export type CaptureStage = "starting" | "ready" | "captured" | "empty" | "tracking" |
-  "invalid" | "pose" | "limit" | "unavailable" | "cancelled" | "error" | "finished" | "permission";
+  "invalid" | "pose" | "limit" | "unavailable" | "cancelled" | "error" | "finished" | "permission" | "paused" | "setup-confirm" | "setup-running" | "setup-failed" | "setup-unavailable";
 
 const labels = {
   pl: {
@@ -23,7 +23,17 @@ const labels = {
     hudTitle: "Venom · Mapa przestrzenna",
     hudCancel: "Wyjdź systemowym menu, aby anulować",
     captured: (count?: number) => "Zapisano warstwy: " + count + ". Spust: zakończ i przygotuj pliki.",
+    previewCounts: (planes: number, meshes: number, sectors: number, points: number, stale: boolean, limited: boolean) => `Płaszczyzny: ${planes} · Siatki: ${meshes} · Kierunki: ${sectors}/12 · Punkty: ${points} · Pokrycie nieznane` + (stale ? " · Dane nieświeże" : "") + (limited ? " · Pozycja ograniczona" : ""),
+    hudControls: "A: pauza · B: cofnij punkt · X: etykiety · chwyt: punkt po utrwaleniu",
+    roomHelp: "Chwyt dwa razy: uruchom systemowe Space Setup",
+    downloadAnnotations: "Pobierz punkty adnotacji",
+    previewHelp: "W podglądzie pokazujemy rzeczywistą geometrię systemową. Odwiedzone kierunki są wskazówką orientacji, pokrycie pokoju jest nieznane.",
     stages: {
+      paused: "Pauza. A: wznów.",
+      "setup-confirm": "Potwierdź chwyt ponownie, aby otworzyć Space Setup.",
+      "setup-running": "Oczekiwanie na systemowe Space Setup…",
+      "setup-failed": "Space Setup nie powiodło się. Spróbuj ponownie.",
+      "setup-unavailable": "Ta sesja nie udostępnia systemowej funkcji Space Setup.",
       starting: "Uruchamianie sesji AR i uprawnień…",
       ready: "Naciśnij spust, aby pobrać scenę",
       empty: "Brak geometrii. Uzupełnij Space Setup Questa i spróbuj ponownie.",
@@ -59,7 +69,17 @@ const labels = {
     hudTitle: "Venom · Spatial map",
     hudCancel: "Exit through the system menu to cancel",
     captured: (count?: number) => "Layers captured: " + count + ". Trigger: finish and prepare files.",
+    previewCounts: (planes: number, meshes: number, sectors: number, points: number, stale: boolean, limited: boolean) => `Planes: ${planes} · Meshes: ${meshes} · Directions: ${sectors}/12 · Points: ${points} · Coverage unknown` + (stale ? " · Stale scene" : "") + (limited ? " · Limited tracking" : ""),
+    hudControls: "A: pause · B: undo point · X: labels · grip: point after capture",
+    roomHelp: "Grip twice: open system Space Setup",
+    downloadAnnotations: "Download annotation points",
+    previewHelp: "The preview shows actual system geometry. Visited directions indicate orientation, room coverage is unknown.",
     stages: {
+      paused: "Paused. A: resume.",
+      "setup-confirm": "Grip again to confirm Space Setup.",
+      "setup-running": "Waiting for system Space Setup…",
+      "setup-failed": "Space Setup failed. Try again.",
+      "setup-unavailable": "System Space Setup is unavailable in this session.",
       starting: "Starting AR session and permissions…",
       ready: "Press the trigger to capture the scene",
       empty: "No geometry. Complete Quest Space Setup and try again.",
@@ -95,7 +115,17 @@ const labels = {
     hudTitle: "Venom · Raumkarte",
     hudCancel: "Zum Abbrechen das Systemmenü verwenden",
     captured: (count?: number) => "Erfasste Ebenen: " + count + ". Trigger: beenden und Dateien vorbereiten.",
+    previewCounts: (planes: number, meshes: number, sectors: number, points: number, stale: boolean, limited: boolean) => `Flächen: ${planes} · Netze: ${meshes} · Richtungen: ${sectors}/12 · Punkte: ${points} · Abdeckung unbekannt` + (stale ? " · Veraltete Szene" : "") + (limited ? " · Eingeschränkte Pose" : ""),
+    hudControls: "A: Pause · B: Punkt löschen · X: Labels · Grip: Punkt nach Erfassung",
+    roomHelp: "Grip zweimal: System Space Setup öffnen",
+    downloadAnnotations: "Annotationspunkte herunterladen",
+    previewHelp: "Die Vorschau zeigt tatsächliche Systemgeometrie. Besuchte Richtungen zeigen die Orientierung, Raumabdeckung ist unbekannt.",
     stages: {
+      paused: "Pause. A: fortsetzen.",
+      "setup-confirm": "Grip erneut drücken, um Space Setup zu bestätigen.",
+      "setup-running": "Warten auf System Space Setup…",
+      "setup-failed": "Space Setup fehlgeschlagen. Erneut versuchen.",
+      "setup-unavailable": "System Space Setup ist in dieser Sitzung nicht verfügbar.",
       starting: "AR-Sitzung und Berechtigungen werden gestartet…",
       ready: "Trigger drücken, um die Szene zu erfassen",
       empty: "Keine Geometrie. Quest Space Setup abschließen und erneut versuchen.",

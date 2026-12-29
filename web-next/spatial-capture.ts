@@ -5,7 +5,7 @@ const MAX_TRIANGLES = 500_000;
 const MAX_BYTES = 32 * 1024 * 1024;
 
 type Point = [number, number, number];
-type Layer = {
+export type SceneLayer = {
   layer_id: string;
   kind: "polygon" | "mesh";
   vertices: Point[];
@@ -64,7 +64,7 @@ function semantic(label: string | null | undefined) {
     ? { semantic: label } : {};
 }
 
-function planarLayer(frame: XRFrame, reference: XRReferenceSpace, plane: XRPlane, index: number): Layer {
+function planarLayer(frame: XRFrame, reference: XRReferenceSpace, plane: XRPlane, index: number): SceneLayer {
   const matrix = objectMatrix(frame, plane.planeSpace, reference);
   const points = Array.from(plane.polygon, p => point(p.x, p.y, p.z));
   const first = points[0];
@@ -93,7 +93,7 @@ function planarLayer(frame: XRFrame, reference: XRReferenceSpace, plane: XRPlane
   return { layer_id: "plane-" + index, kind: "polygon", vertices, ...semantic(plane.semanticLabel) };
 }
 
-function meshLayer(frame: XRFrame, reference: XRReferenceSpace, mesh: XRMesh, index: number): Layer {
+function meshLayer(frame: XRFrame, reference: XRReferenceSpace, mesh: XRMesh, index: number): SceneLayer {
   const matrix = objectMatrix(frame, mesh.meshSpace, reference);
   const { vertices: coordinates, indices } = mesh;
   if (coordinates.length < 9 || coordinates.length % 3 || !indices.length || indices.length % 3)
@@ -126,7 +126,7 @@ export function hasSceneDetection(frame: XRFrame) {
   return Boolean(planes || meshes);
 }
 
-function sceneLayers(frame: XRFrame, reference: XRReferenceSpace) {
+export function sceneLayers(frame: XRFrame, reference: XRReferenceSpace) {
   const { planes, meshes } = detectionSets(frame);
   if (!planes && !meshes) throw new CaptureError("unavailable");
   if (!(planes?.size || meshes?.size)) throw new CaptureError("empty");
@@ -156,7 +156,7 @@ function encode(value: object) {
   return json;
 }
 
-export type SceneCapture = { map: string; poses: string; mapId: string; layerCount: number; tracking: "limited" | "tracked" };
+export type SceneCapture = { map: string; poses: string; annotations?: string; mapId: string; layerCount: number; tracking: "limited" | "tracked" };
 
 // Called only in the active XR animation frame after the operator's capture action.
 // A new session gets a new identity because WebXR local spaces cannot be equated across sessions.
@@ -231,6 +231,7 @@ export function captureControls() {
       return snapshot;
     },
     result() { return finished ? snapshot : null; },
+    cancelPending() { queued = false; finished = false; },
     reset() { queued = false; snapshot = null; finished = false; },
   };
 }
