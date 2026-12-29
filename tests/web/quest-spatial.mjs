@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { chromium } from "playwright";
@@ -34,10 +35,11 @@ try {
     window.device.installSEM(class {
       environmentCanvas = document.createElement("canvas");
       trackedPlanes = new Set([new NativePlane(translation, [
-        new DOMPointReadOnly(0, 0, 0), new DOMPointReadOnly(1, 0, 0), new DOMPointReadOnly(0, 0, 1)
+        new DOMPointReadOnly(0, 0, 0), new DOMPointReadOnly(1, 0, 0), new DOMPointReadOnly(1, 0, 1), new DOMPointReadOnly(0, 0, 1), new DOMPointReadOnly(0, 0, 0)
       ], "floor")]);
       trackedMeshes = new Set([new NativeMesh(translation,
         Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), Uint32Array.of(0, 1, 2), "wall")]);
+      constructor() { window.sceneApi = this; }
       render() {}
     });
     // IWER marks all XRSpace records emulated. The synthetic SEM fixture
@@ -103,6 +105,24 @@ try {
   });
   await page.locator('[data-capture-stage="captured"]').waitFor().catch(async error => { console.log(await page.locator("[data-capture-stage]").textContent(), errors); throw error; });
   assert.equal(await page.locator("[data-spatial-files]").count(), 0);
+  // Loss before a pause must not leave the frozen snapshot stale after tracking resumes.
+  await page.evaluate(() => { window.trackingLost = true; });
+  await page.locator('[data-capture-stage="tracking"]').waitFor();
+  await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 1));
+  await page.locator('[data-capture-stage="paused"]').waitFor();
+  const pausedDraws = await page.evaluate(() => {
+    window.device.controllers.right.updateButtonValue("a-button", 0);
+    window.trackingLost = false;
+    return window.drawCount;
+  });
+  await page.waitForFunction(count => window.drawCount > count, pausedDraws);
+  await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 1));
+  await page.locator('[data-capture-stage="captured"]').waitFor();
+  await page.waitForFunction(() => {
+    const counts = window.hudText.filter(text => text.startsWith("Płaszczyzny:"));
+    return counts.length && !counts.at(-1).includes("Dane nieświeże");
+  });
+  await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 0));
   await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
   await page.locator("[data-spatial-files]").waitFor();
 
@@ -117,13 +137,14 @@ try {
   assert.equal(map.document.layers[0].semantic, "floor");
   // IWER local origin is at the initial viewer height (1.6 m).
   const rounded = map.document.layers[0].vertices.map(vertex => vertex.map(value => Math.round(value * 1000) / 1000));
-  assert.deepEqual(rounded, [[2, -0.6, -3], [3, -0.6, -3], [2, -0.6, -2]]);
+  assert.deepEqual(rounded, [[2, -0.6, -3], [3, -0.6, -3], [3, -0.6, -2], [2, -0.6, -2]]);
   assert.equal(map.document.layers[1].semantic, "wall");
   assert.deepEqual(map.document.layers[1].triangles, [[0, 1, 2]]);
   assert.equal(map.document.status, "pending");
   assert.equal(poses.document.samples[0].pose_kind, "headset");
   assert.equal(poses.document.samples[0].frame_id, map.document.frame.id);
   if (process.env.XR_TEST_MAP_PATH) await map.download.saveAs(process.env.XR_TEST_MAP_PATH);
+  if (process.env.XR_TEST_POSE_PATH) await poses.download.saveAs(process.env.XR_TEST_POSE_PATH);
 
   // Starting another session clears previous files; system exit discards even
   // a successful capture unless the operator explicitly finishes it.
@@ -131,6 +152,34 @@ try {
   await page.locator('[data-capture-stage="ready"]').waitFor();
   await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
   await page.locator('[data-capture-stage="captured"]').waitFor().catch(async error => { console.log(await page.locator("[data-capture-stage]").textContent(), errors); throw error; });
+  await page.evaluate(() => window.activeSession.end());
+  await page.locator('[data-capture-stage="cancelled"]').waitFor();
+  assert.equal(await page.locator("[data-spatial-files]").count(), 0);
+  // Empty scene uses an explicit two-grip confirmation and the actual session API.
+  await page.evaluate(() => {
+    window.originalPlanes = [...window.sceneApi.trackedPlanes];
+    window.originalMeshes = [...window.sceneApi.trackedMeshes];
+    window.sceneApi.trackedPlanes.clear();
+    window.sceneApi.trackedMeshes.clear();
+  });
+  await page.locator("[data-spatial-start]").click();
+  await page.locator('[data-capture-stage="empty"]').waitFor();
+  await page.evaluate(() => {
+    window.roomSetupCount = 0;
+    window.activeSession.initiateRoomCapture = async () => {
+      window.roomSetupCount++;
+      window.originalPlanes.forEach(p => window.sceneApi.trackedPlanes.add(p));
+      window.originalMeshes.forEach(p => window.sceneApi.trackedMeshes.add(p));
+    };
+    window.activeSession.dispatchEvent(new Event("squeeze"));
+  });
+  await page.locator('[data-capture-stage="setup-confirm"]').waitFor();
+  assert.equal(await page.evaluate(() => window.roomSetupCount), 0);
+  await page.evaluate(() => window.activeSession.dispatchEvent(new Event("squeeze")));
+  await page.locator('[data-capture-stage="ready"]').waitFor();
+  assert.equal(await page.evaluate(() => window.roomSetupCount), 1);
+  await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
+  await page.locator('[data-capture-stage="captured"]').waitFor();
   await page.evaluate(() => window.activeSession.end());
   await page.locator('[data-capture-stage="cancelled"]').waitFor();
   assert.equal(await page.locator("[data-spatial-files]").count(), 0);
@@ -152,6 +201,74 @@ try {
   assert.deepEqual(requests, []);
   assert.deepEqual(errors, []);
   console.log("Quest scene WebXR: real frame adapters, explicit select/finish, downloadable map and headset pose, cancellation, no network");
+  // A paired Vision operator session receives the exact downloaded geometry.
+  const chunks = [];
+  let progress = null;
+  let committed = null;
+  let commitWrites = 0;
+  let interrupted = false;
+  const transferToken = "smx2_" + "a".repeat(43);
+  const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+  await page.unroute("**/*");
+  await page.route("**/api/vision/v1/scans/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    assert.equal(url.searchParams.get("source"),"quest");
+    assert.equal(url.searchParams.has("token"),false);
+    assert.equal(request.headers().authorization,"Bearer " + transferToken);
+    assert.match(url.pathname,/^\/api\/vision\/v1\/scans\/fixture-session\//);
+    const action = url.pathname.split("/").at(-1);
+    if (action === "progress") {
+      const body = request.postDataJSON();
+      assert.equal(body.seq,progress ? progress.seq+1 : 0);
+      progress = body;
+    } else if (action === "chunks") {
+      const seq = Number(url.searchParams.get("seq"));
+      const part = request.postDataBuffer();
+      assert.equal(request.headers()["x-chunk-sha256"],digest(part));
+      if (seq < chunks.length) assert(chunks[seq].equals(part));
+      else { assert.equal(seq,chunks.length); chunks.push(part); }
+      if (!interrupted) { interrupted = true; return route.abort("connectionreset"); }
+    } else if (action === "commit") {
+      const body = request.postDataJSON();
+      assert.equal(body.sha256,digest(Buffer.concat(chunks)));
+      committed = body.sha256;
+      commitWrites++;
+    }
+    await route.fulfill({ contentType:"application/json", body:JSON.stringify({
+      session_id:"fixture-session",source:"quest",session_status:"open",status:committed?"ready":"waiting",
+      progress,transfer:{next_seq:chunks.length,received_bytes:chunks.reduce((n,chunk)=>n+chunk.length,0),
+        committed_sha256:committed,chunk_count:committed?chunks.length:null,format:committed?"map":null},
+      map:committed?{map_id:"scan-fixture-session-quest",revision:"staged"}:null,
+    })});
+  });
+  await page.evaluate(() => {
+    history.replaceState(null,"","/xr?quest=1&session=fixture-session");
+    window.mountXR("pl");
+  });
+  await page.locator("[data-scan-id]").waitFor();
+  assert.equal(await page.locator("[data-scan-id]").inputValue(),"fixture-session");
+  await page.locator("[data-scan-token]").fill(transferToken);
+  await page.locator("[data-scan-pair]").click();
+  await page.locator('[data-scan-connection="paired"]').waitFor().catch(async error => { console.log(await page.locator("[data-scan-connection]").textContent(), errors); throw error; });
+  assert.equal(await page.locator("[data-scan-token]").inputValue(),"");
+  await page.locator("[data-spatial-start]").click();
+  await page.locator('[data-capture-stage="ready"]').waitFor();
+  await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
+  await page.locator('[data-capture-stage="captured"]').waitFor();
+  await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
+  await page.locator('[data-scan-connection="network"]').waitFor();
+  await page.locator("[data-scan-upload]").click();
+  await page.locator('[data-scan-connection="pending"]').waitFor();
+  assert.equal(commitWrites,1);
+  const stagedMap = await getFile("Pobierz mapę JSON");
+  assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString()),stagedMap.document);
+  assert.equal(progress.frame_id,stagedMap.document.frame.id);
+  assert.equal(progress.clock_id,"webxr-frame-monotonic");
+  assert.equal(progress.pose.kind,"headset");
+  assert.deepEqual(errors,[]);
+  console.log("Quest Vision transfer: token pairing, local pose, interrupted upload, hash retry, commit and pending readback");
+
 } finally {
   await browser.close();
 }
