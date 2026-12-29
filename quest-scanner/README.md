@@ -85,11 +85,11 @@ From a Vision checkout with its Python dependencies, validate the fixture:
    populated. Press A again and observe the actual geometry and skip count.
 5. Press **X** to write one pending MapDocument snapshot to the app's local
    persistent data directory. It can be copied by USB with adb pull from
-   /sdcard/Android/data/pl.venom.xr.scan/files/quest-<snapshot>.json
+   `/sdcard/Android/data/pl.venom.xr.scan/files/quest-<snapshot>.json`
    if the headset exposes the directory. Explicitly choose the private
    artifact for transfer. No images or anchor UUIDs are saved.
 6. Press **Y** to request headset camera permission. Press again to inspect
-   camera IDs visible to Android Camera2 and whether the optional
+   the number of camera IDs visible to Android Camera2 and whether the optional
    XR_META_environment_depth extension was enabled in the OpenXR session.
    These probes establish only runtime extension/permission/ID visibility.
    The PoC does not acquire camera frames or depth buffers.

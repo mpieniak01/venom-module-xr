@@ -212,7 +212,8 @@ namespace Venom.QuestScanner
                 try
                 {
                     labels.GetClassifications(classes);
-                    if (classes.Count == 1 && Enum.IsDefined(typeof(OVRSemanticLabels.Classification), classes[0]))
+                    if (classes.Count == 1 && classes[0] != OVRSemanticLabels.Classification.Unknown &&
+                        Enum.IsDefined(typeof(OVRSemanticLabels.Classification), classes[0]))
                         semantic = classes[0].ToString().ToLowerInvariant();
                 }
                 catch (Exception) { /* Geometry can be useful with absent semantics. */ }
