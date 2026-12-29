@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { chromium } from "playwright";
@@ -125,6 +126,7 @@ try {
   assert.equal(poses.document.samples[0].pose_kind, "headset");
   assert.equal(poses.document.samples[0].frame_id, map.document.frame.id);
   if (process.env.XR_TEST_MAP_PATH) await map.download.saveAs(process.env.XR_TEST_MAP_PATH);
+  if (process.env.XR_TEST_POSE_PATH) await poses.download.saveAs(process.env.XR_TEST_POSE_PATH);
 
   // Starting another session clears previous files; system exit discards even
   // a successful capture unless the operator explicitly finishes it.
@@ -181,6 +183,74 @@ try {
   assert.deepEqual(requests, []);
   assert.deepEqual(errors, []);
   console.log("Quest scene WebXR: real frame adapters, explicit select/finish, downloadable map and headset pose, cancellation, no network");
+  // A paired Vision operator session receives the exact downloaded geometry.
+  const chunks = [];
+  let progress = null;
+  let committed = null;
+  let commitWrites = 0;
+  let interrupted = false;
+  const transferToken = "smx2_" + "a".repeat(43);
+  const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+  await page.unroute("**/*");
+  await page.route("**/api/vision/v1/scans/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    assert.equal(url.searchParams.get("source"),"quest");
+    assert.equal(url.searchParams.has("token"),false);
+    assert.equal(request.headers().authorization,"Bearer " + transferToken);
+    assert.match(url.pathname,/^\/api\/vision\/v1\/scans\/fixture-session\//);
+    const action = url.pathname.split("/").at(-1);
+    if (action === "progress") {
+      const body = request.postDataJSON();
+      assert.equal(body.seq,progress ? progress.seq+1 : 0);
+      progress = body;
+    } else if (action === "chunks") {
+      const seq = Number(url.searchParams.get("seq"));
+      const part = request.postDataBuffer();
+      assert.equal(request.headers()["x-chunk-sha256"],digest(part));
+      if (seq < chunks.length) assert(chunks[seq].equals(part));
+      else { assert.equal(seq,chunks.length); chunks.push(part); }
+      if (!interrupted) { interrupted = true; return route.abort("connectionreset"); }
+    } else if (action === "commit") {
+      const body = request.postDataJSON();
+      assert.equal(body.sha256,digest(Buffer.concat(chunks)));
+      committed = body.sha256;
+      commitWrites++;
+    }
+    await route.fulfill({ contentType:"application/json", body:JSON.stringify({
+      session_id:"fixture-session",source:"quest",session_status:"open",status:committed?"ready":"waiting",
+      progress,transfer:{next_seq:chunks.length,received_bytes:chunks.reduce((n,chunk)=>n+chunk.length,0),
+        committed_sha256:committed,chunk_count:committed?chunks.length:null,format:committed?"map":null},
+      map:committed?{map_id:"scan-fixture-session-quest",revision:"staged"}:null,
+    })});
+  });
+  await page.evaluate(() => {
+    history.replaceState(null,"","/xr?quest=1&session=fixture-session");
+    window.mountXR("pl");
+  });
+  await page.locator("[data-scan-id]").waitFor();
+  assert.equal(await page.locator("[data-scan-id]").inputValue(),"fixture-session");
+  await page.locator("[data-scan-token]").fill(transferToken);
+  await page.locator("[data-scan-pair]").click();
+  await page.locator('[data-scan-connection="paired"]').waitFor().catch(async error => { console.log(await page.locator("[data-scan-connection]").textContent(), errors); throw error; });
+  assert.equal(await page.locator("[data-scan-token]").inputValue(),"");
+  await page.locator("[data-spatial-start]").click();
+  await page.locator('[data-capture-stage="ready"]').waitFor();
+  await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
+  await page.locator('[data-capture-stage="captured"]').waitFor();
+  await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
+  await page.locator('[data-scan-connection="network"]').waitFor();
+  await page.locator("[data-scan-upload]").click();
+  await page.locator('[data-scan-connection="pending"]').waitFor();
+  assert.equal(commitWrites,1);
+  const stagedMap = await getFile("Pobierz mapę JSON");
+  assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString()),stagedMap.document);
+  assert.equal(progress.frame_id,stagedMap.document.frame.id);
+  assert.equal(progress.clock_id,"webxr-frame-monotonic");
+  assert.equal(progress.pose.kind,"headset");
+  assert.deepEqual(errors,[]);
+  console.log("Quest Vision transfer: token pairing, local pose, interrupted upload, hash retry, commit and pending readback");
+
 } finally {
   await browser.close();
 }

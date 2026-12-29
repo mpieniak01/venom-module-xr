@@ -38,7 +38,7 @@ final class Relay {
     private static HttpsURLConnection connect(String path) throws IOException {
         HttpsURLConnection conn = (HttpsURLConnection) URI.create(Site.ORIGIN + path).toURL().openConnection();
         conn.setConnectTimeout(3500);
-        conn.setReadTimeout(path.startsWith("/api/") ? 5000 : 15000);
+        conn.setReadTimeout(scanTransfer("POST", path) ? 15000 : path.startsWith("/api/") ? 5000 : 15000);
         conn.setInstanceFollowRedirects(false);
         conn.setUseCaches(false);
         return conn;
@@ -62,9 +62,22 @@ final class Relay {
         } finally { conn.disconnect(); }
     }
 
+    private static boolean scanTransfer(String method, String path) {
+        String base = "/api/vision/v1/scans/[A-Za-z0-9][A-Za-z0-9_-]{0,63}/";
+        if ("GET".equals(method)) return path.matches(base + "transfer\\?source=quest");
+        if (!"POST".equals(method)) return false;
+        return path.matches(base + "(progress|commit)\\?source=quest")
+            || path.matches(base + "chunks\\?source=quest&seq=(0|[1-9][0-9]?|1[01][0-9]|12[0-7])");
+    }
+
+    private static boolean scanHome(String path) {
+        return path.matches("/xr\\?quest=1&session=[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
+    }
+
     static boolean allowed(String method, String path) {
         String route = path.split("\\?", 2)[0];
         if (route.contains("..") || route.contains("\\") || path.contains("#")) return false;
+        if (scanTransfer(method, path)) return true;
         switch (method) {
             case "GET":
                 return route.matches("/api/v1/rider/(status|config|camera/raw|camera/pipeline)")
@@ -128,8 +141,8 @@ final class Relay {
             reply(out, 403, "");
             return;
         }
-        if (!write && (path.equals(HOME) || path.equals("/panel.js"))) {
-            boolean html = path.equals(HOME);
+        if (!write && (path.equals(HOME) || scanHome(path) || path.equals("/panel.js"))) {
+            boolean html = !path.equals("/panel.js");
             try (InputStream asset = assets.open(html ? "index.html" : "panel.js")) {
                 reply(out, 200, "Content-Type: " + (html ? "text/html" : "text/javascript")
                     + "; charset=utf-8\r\n");
@@ -141,7 +154,26 @@ final class Relay {
             reply(out, 404, "");
             return;
         }
-        int length = Integer.parseInt(headers.getOrDefault("Content-Length","0"));
+        boolean scan = scanTransfer(method, path);
+        if (scan) {
+            String bearer = headers.getOrDefault("Authorization", "");
+            boolean chunk = path.contains("/chunks?");
+            String type = headers.getOrDefault("Content-Type", "");
+            if (!bearer.matches("Bearer smx2_[A-Za-z0-9_-]{43}")
+                    || !"same-origin".equals(headers.get("Sec-Fetch-Site"))) {
+                reply(out, 403, "");
+                return;
+            }
+            if (write && (chunk ? !"application/octet-stream".equals(type)
+                    || !headers.getOrDefault("X-Chunk-SHA256", "").matches("[a-f0-9]{64}")
+                    : !"application/json".equals(type))) {
+                reply(out, 400, "");
+                return;
+            }
+        }
+        int length;
+        try { length = Integer.parseInt(headers.getOrDefault("Content-Length","0")); }
+        catch (NumberFormatException invalid) { reply(out, 400, ""); return; }
         if (length < 0 || length > 1048576 || (!write && length > 0)) {
             reply(out, 413, "");
             return;
@@ -156,6 +188,10 @@ final class Relay {
         for (String key : Arrays.asList("Content-Type","Accept","User-Agent","Accept-Language",
                 "X-Rider-Session","X-Rider-Device-Session")) {
             if (headers.containsKey(key)) conn.setRequestProperty(key, headers.get(key));
+        }
+        if (scan) {
+            conn.setRequestProperty("Authorization", headers.get("Authorization"));
+            if (path.contains("/chunks?")) conn.setRequestProperty("X-Chunk-SHA256", headers.get("X-Chunk-SHA256"));
         }
         if (write) {
             conn.setRequestProperty("Origin", Site.ORIGIN);
@@ -175,7 +211,7 @@ final class Relay {
         long responseSize = conn.getHeaderField("Transfer-Encoding") == null ? conn.getContentLengthLong() : -1;
         try (InputStream bytes = code >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
             forward(out, code, response.toString(), responseSize, bytes);
-        }
+        } finally { conn.disconnect(); }
     }
 
     static void forward(OutputStream out, int code, String headers, long size, InputStream bytes) throws IOException {

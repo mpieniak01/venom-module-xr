@@ -180,3 +180,13 @@ The immersive spatial mode overlays system plane outlines and mesh wireframes in
 - Quest closed polygons are normalized only when the last source-space vertex exactly matches the first. Duplicate interior points and degenerate geometry are rejected.
 
 The IWER fixture verifies the browser capture and room-setup interaction with synthetic geometry. Real Quest performance, controller layout and room-capture permission behavior require hardware acceptance.
+
+## Direct Vision session transfer
+
+In Vision, open a scan session with a Quest geometry contribution and issue its scoped transfer token. Open the XR page on a secure Venom origin, with the session ID in the optional query parameter (for example `/xr?quest=1&session=example-session`), then paste the token. The token must never be embedded in the link. Pairing checks that the session is open. The token is held only in the current page; local export also works without pairing.
+
+The second explicit trigger finishes the XR capture and sends the exact MapDocument bytes to the paired Vision session. During capture, bounded progress includes the latest local WebXR headset pose, identified by its session-specific frame, monotonic clock and tracking state. Limited/untracked poses omit coordinates. Geometry and headset coordinates remain pending and source-local. The upload uses ordered chunks of at most 1 MiB, SHA-256 per chunk and a final exact-byte SHA-256 commit. Interrupted uploads replay the chunks by hash from the same captured bytes. A successful readback shows the staged pending map in Vision; the operator still finishes the scan in Vision. A new token can recover an expired connection.
+
+Map, pose and annotation downloads remain available. The v1 scan protocol has one committable artifact per source, so the exact map is the Quest transfer artifact, the latest pose is sent as typed progress, and full pose/annotation sidecars remain local files for future evidence ingestion.
+
+The native relay limits the scanner to its four transport routes with Quest source and session ID validation, scoped Bearer authorization and a same-origin request. Existing robot and live Vision routes retain their policies. A physical headset end-to-end transfer is still required for A4 acceptance.
