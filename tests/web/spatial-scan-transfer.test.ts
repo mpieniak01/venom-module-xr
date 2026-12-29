@@ -18,6 +18,7 @@ function server() {
   let failChunk = false;
   let failCommit = false;
   let wrongSession = false;
+  let invalidAck: "map" | "sequence" | null = null;
   let committedWrites = 0;
   let status = "open";
   const urls: string[] = [];
@@ -51,12 +52,12 @@ function server() {
       if (failCommit) { failCommit = false; throw Error("commit acknowledgement lost"); }
     }
     return Response.json({session_id:wrongSession?"other":"session-1",source:"quest",session_status:status,status:committed?"ready":"waiting",
-      progress, transfer:{next_seq:chunks.length,received_bytes:chunks.reduce((n,chunk)=>n+chunk.length,0),committed_sha256:committed,
+      progress, transfer:{next_seq:committed && invalidAck === "sequence" ? chunks.length + 1 : chunks.length,received_bytes:chunks.reduce((n,chunk)=>n+chunk.length,0),committed_sha256:committed,
       chunk_count:committed?chunks.length:null,format:committed?"map":null},
-      map:committed?{map_id:"scan-session-1-quest",revision:"staged"}:null});
+      map:committed?(invalidAck === "map" ? {} : {map_id:"scan-session-1-quest",revision:"staged"}):null});
   };
   return {request, urls, chunks, interruptChunk:()=>{failChunk=true;}, interruptCommit:()=>{failCommit=true;},
-    wrongSession:()=>{wrongSession=true;}, close:()=>{status="cancelled";}, getProgress:()=>progress, getCommits:()=>committedWrites};
+    invalidateAck:(kind: "map" | "sequence")=>{invalidAck=kind;}, wrongSession:()=>{wrongSession=true;}, close:()=>{status="cancelled";}, getProgress:()=>progress, getCommits:()=>committedWrites};
 }
 const reject = (issue: string) => (error: unknown) => error instanceof TransferError && error.issue===issue;
 
@@ -95,6 +96,18 @@ test("wrong and closed sessions, malformed tokens and conflicting resumed bytes 
   await assert.rejects(client.upload(capture,()=>{}),reject("network"));
   await assert.rejects(client.upload({...capture,map:map.replace("xx","yy")},()=>{}),reject("conflict"));
   assert.equal(mock.getCommits(),0);
+});
+
+test("commit acknowledgement requires staged map identity and a complete chunk sequence", async () => {
+  for (const kind of ["map", "sequence"] as const) {
+    const mock = server();
+    mock.invalidateAck(kind);
+    const client = new QuestScanTransfer("session-1",token,mock.request as typeof fetch);
+    await assert.rejects(client.upload(capture,()=>{}), reject("conflict"));
+    assert.equal(mock.getCommits(),1);
+    await assert.rejects(client.upload(capture,()=>{}), reject("conflict"));
+    assert.equal(mock.getCommits(),1);
+  }
 });
 
 test("lost and emulated headset poses omit coordinates and preserve a separate frame and monotonic clock", () => {

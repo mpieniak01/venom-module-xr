@@ -182,35 +182,37 @@ final class Relay {
         in.readFully(body);
         active.run();
         HttpsURLConnection conn = connect(path);
-        conn.setRequestMethod(method);
-        // Keep wire lengths meaningful on Android (no transparent gzip).
-        conn.setRequestProperty("Accept-Encoding", "identity");
-        for (String key : Arrays.asList("Content-Type","Accept","User-Agent","Accept-Language",
-                "X-Rider-Session","X-Rider-Device-Session")) {
-            if (headers.containsKey(key)) conn.setRequestProperty(key, headers.get(key));
-        }
-        if (scan) {
-            conn.setRequestProperty("Authorization", headers.get("Authorization"));
-            if (path.contains("/chunks?")) conn.setRequestProperty("X-Chunk-SHA256", headers.get("X-Chunk-SHA256"));
-        }
-        if (write) {
-            conn.setRequestProperty("Origin", Site.ORIGIN);
-            conn.setRequestProperty("Sec-Fetch-Site","same-origin");
-            conn.setDoOutput(true);
-            conn.setFixedLengthStreamingMode(length);
-            try (OutputStream upstream = conn.getOutputStream()) { upstream.write(body); }
-        }
-        int code = conn.getResponseCode();
-        StringBuilder response = new StringBuilder();
-        for (Map.Entry<String,List<String>> h : conn.getHeaderFields().entrySet()) {
-            if (h.getKey() == null) continue;
-            String name = h.getKey().toLowerCase(Locale.ROOT);
-            if (name.equals("content-type") || name.equals("server-timing") || name.startsWith("x-rider-") || name.startsWith("x-loona-"))
-                response.append(name).append(": ").append(h.getValue().get(0)).append("\r\n");
-        }
-        long responseSize = conn.getHeaderField("Transfer-Encoding") == null ? conn.getContentLengthLong() : -1;
-        try (InputStream bytes = code >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
-            forward(out, code, response.toString(), responseSize, bytes);
+        try {
+            conn.setRequestMethod(method);
+            // Keep wire lengths meaningful on Android (no transparent gzip).
+            conn.setRequestProperty("Accept-Encoding", "identity");
+            for (String key : Arrays.asList("Content-Type","Accept","User-Agent","Accept-Language",
+                    "X-Rider-Session","X-Rider-Device-Session")) {
+                if (headers.containsKey(key)) conn.setRequestProperty(key, headers.get(key));
+            }
+            if (scan) {
+                conn.setRequestProperty("Authorization", headers.get("Authorization"));
+                if (path.contains("/chunks?")) conn.setRequestProperty("X-Chunk-SHA256", headers.get("X-Chunk-SHA256"));
+            }
+            if (write) {
+                conn.setRequestProperty("Origin", Site.ORIGIN);
+                conn.setRequestProperty("Sec-Fetch-Site","same-origin");
+                conn.setDoOutput(true);
+                conn.setFixedLengthStreamingMode(length);
+                try (OutputStream upstream = conn.getOutputStream()) { upstream.write(body); }
+            }
+            int code = conn.getResponseCode();
+            StringBuilder response = new StringBuilder();
+            for (Map.Entry<String,List<String>> h : conn.getHeaderFields().entrySet()) {
+                if (h.getKey() == null) continue;
+                String name = h.getKey().toLowerCase(Locale.ROOT);
+                if (name.equals("content-type") || name.equals("server-timing") || name.startsWith("x-rider-") || name.startsWith("x-loona-"))
+                    response.append(name).append(": ").append(h.getValue().get(0)).append("\r\n");
+            }
+            long responseSize = conn.getHeaderField("Transfer-Encoding") == null ? conn.getContentLengthLong() : -1;
+            try (InputStream bytes = code >= 400 ? conn.getErrorStream() : conn.getInputStream()) {
+                forward(out, code, response.toString(), responseSize, bytes);
+            }
         } finally { conn.disconnect(); }
     }
 

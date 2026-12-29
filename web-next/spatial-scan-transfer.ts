@@ -3,6 +3,7 @@ import type { SceneCapture } from "./spatial-capture";
 const CHUNK_BYTES = 1024 * 1024;
 const MAP_BYTES = 32 * CHUNK_BYTES;
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
+const MAP_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const TOKEN = /^smx2_[A-Za-z0-9_-]{43}$/;
 const ROOT = "/api/vision/v1/scans";
 export type TransferIssue = "invalid" | "denied" | "conflict" | "closed" | "network" | "failed";
@@ -165,7 +166,9 @@ export class QuestScanTransfer {
   }
   private verify(view: TransferView, hash: string, count: number, bytes: number) {
     if (view.transfer.committed_sha256 !== hash || view.transfer.chunk_count !== count ||
-        view.transfer.received_bytes !== bytes || view.transfer.format !== "map" || !view.map ||
+        view.transfer.next_seq !== count || view.transfer.received_bytes !== bytes || view.transfer.format !== "map" ||
+        typeof view.map?.map_id !== "string" || !MAP_ID.test(view.map.map_id) ||
+        typeof view.map.revision !== "string" || !MAP_ID.test(view.map.revision) ||
         !["ready","published"].includes(view.status))
       throw new TransferError("conflict");
   }
