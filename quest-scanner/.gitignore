@@ -1,0 +1,12 @@
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+build/
+Assets/*.meta
+Assets/Editor/*.meta
+Assets/Generated/
+Assets/Generated.meta
+ProjectSettings/*
+!ProjectSettings/ProjectVersion.txt
