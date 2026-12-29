@@ -33,6 +33,10 @@ W Venom XR 1.2 wybierz **Vision · kamery Questa** i zezwól na dostęp do kamer
 
 Obrazy z obu kamer trafiają przez HTTPS do lokalnego Venoma z włączonym modułem Vision. Aplikacja przetwarza je w pamięci i wybiera pary z różnicą czasu do 5 ms. Gdy różnica przekracza 5 ms i nie przekracza 15 ms, przez 150 ms szuka lepiej zsynchronizowanej pary. Później dopuszcza świeżą parę do 15 ms do samego podglądu RGB. Zawsze odrzuca większe różnice. Przy braku odległości w środku kadru dziennik VenomVision podaje różnicę czasu (`skew_ms`) i prawdopodobną przyczynę (`reason`). W tym trybie nie uruchamia przeglądarki, połączenia z robotem ani automatyzacji. Przy błędzie HTTP 422 sprawdź wersję serwera i obsługę metadanych Camera2.
 
+## Local room scene export
+
+The XR module provides an [offline scene and pose adapter](spatial-scene.md) for a future Quest scene producer. An SDK-neutral local export can be converted into Vision's versioned spatial map. Real room geometry and camera/world poses require separate physical validation.
+
 ## Venom Vision in WebXR
 
 Choose Vision before entering a live Rider-Pi or Loona session to see detections on the HUD. The default is off. Vision samples the current robot image and sends JPEG frames to the Venom host. It opens no second camera and issues no drive commands. Stale results disappear when the picture or analysis stops. The host needs the Vision module enabled. Rebuild and install the Quest app to include the new UI and its relay route for `POST /api/vision/v1/live`.
