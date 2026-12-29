@@ -98,8 +98,8 @@ class PoseSample(_StrictModel):
     session_id: Identifier
     frame_id: Identifier
     clock_id: Identifier
-    captured_ms: Annotated[FiniteFloat, Field(ge=0)]
-    capture_sequence: Annotated[int, Field(ge=0)] | None = None
+    captured_ms: Annotated[FiniteFloat, Field(ge=0, le=2**53 - 1)]
+    capture_sequence: Timestamp | None = None
     tracking_state: Literal["tracked", "limited", "lost"]
     position: Vector3 | None = None
     rotation_xyzw: Quaternion | None = None
@@ -234,11 +234,21 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("converted export exceeds the 32 MiB limit")
     except ValidationError as error:
         # Keep raw private scene data out of diagnostics.
-        for issue in error.errors(include_url=False, include_context=False, include_input=False):
-            location = ".".join(map(str, issue["loc"])) or "scene"
-            print(f"{location}: {issue['msg']}", file=sys.stderr)
+        for issue in error.errors(include_url=False, include_context=False, include_input=False)[:20]:
+            # Extra-field locations include arbitrary names supplied by the file.
+            unexpected = issue["type"] == "extra_forbidden"
+            fields = (*issue["loc"][:-1], "<unexpected>") if unexpected else issue["loc"]
+            location = ".".join(map(str, fields)) or "scene"
+            message = "unexpected field" if unexpected else issue["msg"]
+            print(f"{location}: {message}", file=sys.stderr)
         return 2
-    except (OSError, ValueError) as error:
+    except OSError:
+        print("could not read local scene export", file=sys.stderr)
+        return 2
+    except (UnicodeError, RecursionError, json.JSONDecodeError):
+        print("invalid scene JSON", file=sys.stderr)
+        return 2
+    except ValueError as error:
         print(str(error), file=sys.stderr)
         return 2
     print(encoded)

@@ -134,6 +134,8 @@ def set_nested(scene_data, path, value):
         (("pose_samples", 0, "rotation_xyzw"), [0, 0, 0, 0]),
         (("pose_samples", 0, "clock_id"), ""),
         (("pose_samples", 0, "captured_ms"), -1),
+        (("pose_samples", 0, "captured_ms"), 2**53),
+        (("pose_samples", 0, "capture_sequence"), 2**53),
         (("pose_samples", 1, "tracking_state"), "tracked"),
         (("pose_samples", 1, "capture_sequence"), True),
     ],
@@ -210,3 +212,33 @@ def test_followup_scene_preserves_revision_link(scene_data):
     assert result["previous_revision"] == "scan-1"
     assert result["frame"]["id"] == "scene-origin-2"
     assert all(layer["frame_id"] == "scene-origin-2" for layer in result["layers"])
+
+
+def test_cli_redacts_extra_field_name(tmp_path, capsys, scene_data):
+    scene_data["layers"][0]["private-room-name\nterminal-control"] = "private value"
+    path = tmp_path / "invalid.json"
+    path.write_text(json.dumps(scene_data), encoding="utf-8")
+    assert spatial_scene.main([str(path)]) == 2
+    output = capsys.readouterr()
+    assert not output.out
+    assert "layers.0.<unexpected>: unexpected field" in output.err
+    assert "private" not in output.err
+    assert "terminal-control" not in output.err
+
+
+def test_cli_handles_missing_file_and_deep_json_without_private_path(tmp_path, capsys, monkeypatch):
+    path = tmp_path / "private-room-export.json"
+    assert spatial_scene.main([str(path)]) == 2
+    assert "private-room" not in capsys.readouterr().err
+    path.write_text("[" * 2000 + "0" + "]" * 2000, encoding="utf-8")
+    assert spatial_scene.main([str(path)]) == 2
+    assert not capsys.readouterr().out
+
+    def recursion_limit(*args, **kwargs):
+        raise RecursionError("private diagnostic")
+
+    monkeypatch.setattr(spatial_scene.json, "loads", recursion_limit)
+    assert spatial_scene.main([str(path)]) == 2
+    output = capsys.readouterr()
+    assert not output.out
+    assert output.err.strip() == "invalid scene JSON"

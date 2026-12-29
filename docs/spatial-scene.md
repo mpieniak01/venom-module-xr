@@ -10,7 +10,10 @@ scene on a headset requires a separate device integration.
 
 Use one JSON document for an exported scene revision. The synthetic
 [fixture](../tests/fixtures/quest_scene_v1.json) shows every supported geometry
-kind and optional pose samples.
+kind and optional pose samples. Its OpenXR pose samples have already been
+expressed by the synthetic producer in the left-handed scene frame
+`scene-origin-1`. The source API identifies the origin of the tracking evidence.
+The adapter assumes producer-transformed coordinates in that declared frame.
 
 | Field | Meaning |
 | --- | --- |
