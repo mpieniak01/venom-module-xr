@@ -29,7 +29,7 @@ const labels = {
       empty: "Brak geometrii. Uzupełnij Space Setup Questa i spróbuj ponownie.",
       tracking: "Brak śledzenia pozycji sceny. Rozejrzyj się i ponów spust.",
       invalid: "Nieprawidłowa geometria. Ponów spust.",
-      pose: "Nieprawidłowa pozycja sceny lub headsetu. Ponów spust.",
+      pose: "Nieprawidłowa pozycja lub orientacja sceny albo headsetu. Ponów spust.",
       limit: "Scena przekracza limit eksportu. Zakończ sesję.",
       unavailable: "WebXR nie udostępnia geometrii sceny lub wymaganej funkcji.",
       cancelled: "Sesja przerwana. Brak plików do eksportu.",

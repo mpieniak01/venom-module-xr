@@ -29,10 +29,12 @@ function point(x: number, y: number, z: number, issue: CaptureIssue = "invalid")
 }
 
 function transform(matrix: Float32Array, x: number, y: number, z: number): Point {
+  point(x, y, z); // Source-space geometry must be valid before applying the pose.
   return point(
     matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12],
     matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13],
     matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14],
+    "pose",
   );
 }
 
@@ -41,6 +43,7 @@ function objectMatrix(frame: XRFrame, object: XRSpace, reference: XRReferenceSpa
   if (!pose || pose.emulatedPosition) throw new CaptureError("tracking");
   const matrix = pose.transform.matrix;
   if (matrix.length !== 16 || !matrix.every(Number.isFinite) ||
+      [matrix[12], matrix[13], matrix[14]].some(value => Math.abs(value) > 1e9) ||
       Math.abs(matrix[3]) > 1e-6 || Math.abs(matrix[7]) > 1e-6 ||
       Math.abs(matrix[11]) > 1e-6 || Math.abs(matrix[15] - 1) > 1e-6)
     throw new CaptureError("pose");

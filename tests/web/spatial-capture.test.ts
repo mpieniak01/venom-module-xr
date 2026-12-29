@@ -145,3 +145,18 @@ test("malformed reference transforms and viewer poses have a distinct status", (
   assert.throws(() => read(frame({ getPose: () => ({ transform: { matrix: scale } }) })), errorCode("pose"));
   assert.throws(() => read(frame({ getViewerPose: () => ({ ...viewer, transform: { ...viewer.transform, orientation: {x: 0,y: 0,z: 0,w: 2} } }) })), errorCode("pose"));
 });
+
+
+test("out of range transformation is a pose problem while malformed source vertices stay invalid", () => {
+  const far = Float32Array.from(identity);
+  far[12] = 2e9;
+  const farPose = () => ({ transform: { matrix: far } });
+  assert.throws(() => read(frame({ getPose: farPose })), errorCode("pose"));
+  const nearby = Float32Array.from(identity);
+  nearby[12] = 0.9e9;
+  const nearbyPose = () => ({ transform: { matrix: nearby } });
+  const shiftedMesh = { ...mesh, vertices: Float32Array.of(0, 0, 0, 0.5e9, 0, 0, 0, 1, 0) };
+  assert.throws(() => read(frame({ getPose: nearbyPose, detectedMeshes: new Set([shiftedMesh]) })), errorCode("pose"));
+  const invalidMesh = { ...mesh, vertices: Float32Array.of(0, 0, 0, -2e9, 0, 0, 0, 1, 0) };
+  assert.throws(() => read(frame({ getPose: nearbyPose, detectedMeshes: new Set([invalidMesh]) })), errorCode("invalid"));
+});
