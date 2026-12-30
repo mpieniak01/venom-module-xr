@@ -35,3 +35,41 @@ test("preview picks actual polygon and mesh surfaces, reuses geometry and remove
   preview.dispose();
   assert.equal(scene.children.length, 0);
 });
+
+
+test("late taxonomy localizes a static scene without another geometry update", async t => {
+  const texts: string[] = [];
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { configurable: true, value: {
+    documentElement: { lang: "pl" },
+    createElement: () => ({ getContext: () => ({
+      fillRect() {}, fillText(text: string) { texts.push(text); },
+    }) }),
+  } });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "document", previous);
+    else Reflect.deleteProperty(globalThis, "document");
+  });
+  const scene = new THREE.Scene();
+  let resolve!: (value: { categories: []; mappings: []; model_classes: {} }) => void;
+  const taxonomy = new Promise<{ categories: []; mappings: []; model_classes: {} }>(done => { resolve = done; });
+  const preview = new ScenePreview(scene, async () => ({
+    getVisionTaxonomy: () => taxonomy,
+    visionSemanticName: (_value, provider, profile, label, language) => {
+      assert.deepEqual([provider, profile, label, language], ["quest", "webxr-scene", "floor", "pl"]);
+      return "Podłoga";
+    },
+  }));
+  t.after(() => preview.dispose());
+  preview.update([{layer_id:"plane-1",kind:"polygon",semantic:"floor",vertices:[[-1,-1,-2],[1,-1,-2],[1,1,-2],[-1,1,-2]]}]);
+  preview.setLabels(false);
+  assert.deepEqual(texts, ["floor"]);
+  resolve({ categories: [], mappings: [], model_classes: {} });
+  await new Promise<void>(done => setImmediate(done));
+  assert.deepEqual(texts, ["floor", "Podłoga"]);
+  const group = scene.children[0] as THREE.Group;
+  const sprites = group.children.filter(item => item instanceof THREE.Sprite);
+  assert.equal(sprites.length, 1);
+  assert.equal(sprites[0].visible, false);
+  assert.deepEqual(sprites[0].position.toArray(), [0,0,-2]);
+});

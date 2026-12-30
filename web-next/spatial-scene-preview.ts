@@ -1,8 +1,18 @@
 import * as THREE from "three";
 import type { SceneLayer } from "./spatial-capture";
 
+type VisionTaxonomy = {
+  categories: { category_id: string; labels: Partial<Record<string, string>> }[];
+  mappings: { provider: string; profile: string; raw_label: string; category_id: string }[];
+  model_classes: Record<string, { class_id: number; raw_label: string; category_id: string }[]>;
+};
+type TaxonomyApi = {
+  getVisionTaxonomy?: () => Promise<VisionTaxonomy>;
+  visionSemanticName?: (value: VisionTaxonomy, provider: string, profile: string, label: string, language: string) => string;
+};
+
 const colors = { plane: 0x61f1cf, mesh: 0x79aaff, ray: 0xf9e468, point: 0xffae70 };
-type Entry = { object: THREE.LineLoop | THREE.Mesh; pick: THREE.Mesh; label?: THREE.Sprite; semantic?: string };
+type Entry = { object: THREE.LineLoop | THREE.Mesh; pick: THREE.Mesh; label?: THREE.Sprite; semantic?: string; displayLabel?: string };
 export type SurfaceAnnotation = { layer_id: string; position: [number, number, number]; monotonic_ms: number };
 
 export function viewSector(forward: THREE.Vector3): number | undefined {
@@ -83,9 +93,18 @@ export class ScenePreview {
   private readonly ray = new THREE.ArrowHelper(new THREE.Vector3(0, 0, -1), new THREE.Vector3(), 1, colors.ray, 0.08, 0.04);
   private readonly heading = new THREE.ArrowHelper(new THREE.Vector3(0, 0, -1), new THREE.Vector3(), 0.28, 0x61f1cf, 0.06, 0.04);
   private labels = true;
-  constructor(scene: THREE.Scene) {
+  private taxonomy?: VisionTaxonomy;
+  private taxonomyApi?: TaxonomyApi;
+  constructor(scene: THREE.Scene, loadTaxonomy: () => Promise<TaxonomyApi> = () => import("@/lib/optional-modules/vision-stream") as unknown as Promise<TaxonomyApi>) {
     scene.add(this.group, this.ray, this.heading);
     this.ray.visible = this.heading.visible = false;
+    if (typeof document !== "undefined") {
+      void loadTaxonomy().then(async module => {
+        this.taxonomyApi = module;
+        this.taxonomy = await this.taxonomyApi.getVisionTaxonomy?.();
+        for (const entry of this.entries.values()) this.updateLabel(entry);
+      }).catch(() => {});
+    }
   }
   setLabels(value: boolean) {
     this.labels = value;
@@ -114,18 +133,8 @@ export class ScenePreview {
       }
       updateGeometry(entry.object, layer, layer.triangles);
       if (layer.kind === "polygon") updateGeometry(entry.pick, layer, polygonTriangles(layer.vertices));
-      if (entry.semantic !== layer.semantic) {
-        this.removeLabel(entry);
-        entry.semantic = layer.semantic;
-        if (layer.semantic) {
-          entry.label = makeLabel(layer.semantic);
-          if (entry.label) this.group.add(entry.label);
-        }
-      }
-      if (entry.label) {
-        entry.label.position.copy(entry.object.geometry.boundingSphere!.center);
-        entry.label.visible = this.labels;
-      }
+      entry.semantic = layer.semantic;
+      this.updateLabel(entry);
     }
     this.setStale(false);
   }
@@ -172,6 +181,24 @@ export class ScenePreview {
     return {layer_id: matched[0], position: hit.point.toArray(), monotonic_ms: time};
   }
   undo() { this.points.pop()?.removeFromParent(); }
+  private updateLabel(entry: Entry) {
+    const semantic = entry.semantic;
+    const label = semantic && this.taxonomy ?
+      (this.taxonomyApi?.visionSemanticName?.(this.taxonomy, "quest", "webxr-scene", semantic, document.documentElement.lang) ?? semantic) :
+      semantic;
+    if (entry.displayLabel !== label) {
+      this.removeLabel(entry);
+      entry.displayLabel = label;
+      if (label) {
+        entry.label = makeLabel(label);
+        if (entry.label) this.group.add(entry.label);
+      }
+    }
+    if (entry.label) {
+      entry.label.position.copy(entry.object.geometry.boundingSphere!.center);
+      entry.label.visible = this.labels;
+    }
+  }
   private removeLabel(entry: Entry) {
     if (!entry.label) return;
     entry.label.removeFromParent();

@@ -93,7 +93,14 @@ final class VisionResult {
             double distance = obj.optDouble("distance_m");
             String label = matchingFrame ? CatalogLabel.confirmedName(obj.opt("association_status"),
                 obj.opt("catalog_object_id"), obj.opt("object_display_name"), obj.opt("catalog_revision")) : null;
-            if (label == null) label = obj.getString("label") + " " + Math.round(100*obj.getDouble("score")) + "%";
+            if (label == null) {
+                String language = Locale.getDefault().getLanguage();
+                if (!"pl".equals(language) && !"de".equals(language)) language = "en";
+                JSONObject translations = obj.optJSONObject("category_labels");
+                Object translated = translations == null ? null : translations.opt(language);
+                label = CatalogLabel.semanticName(translated, obj.getString("label"))
+                    + " " + Math.round(100*obj.getDouble("score")) + "%";
+            }
             if (metric && distance > 0) label += String.format(Locale.getDefault()," · %.2f m",distance);
             paint.setStyle(Paint.Style.STROKE);
             paint.setColor(0xff4ff5d7);

@@ -5,7 +5,7 @@ import {
   VISION_TTL_MS,
   type VisionResult,
 } from "@/lib/optional-modules/vision-stream";
-import {catalogObject, safePresentation, shortName} from "./catalog-presentation";
+import {catalogObject, safePresentation, shortName, semanticObjectName} from "./catalog-presentation";
 
 const messages = {
   pl: {
@@ -149,7 +149,7 @@ export function hudVision(
         return {
           ...summary,
           title: words.target + (catalogObject(selected) ? " · " + shortName(catalogObject(selected)!.name)
-            : " #" + selected.track_id + " · " + selected.label),
+            : " #" + selected.track_id + " · " + semanticObjectName(selected, language)),
         };
       }
       if (cursor) return { ...summary, title: summary.title + " · " + words.pick };
@@ -170,7 +170,7 @@ export function hudVision(
     if (!close && pending === undefined) pending = setTimeout(begin, 0);
     if (!latest) return;
     try {
-      drawVisionResult(context, latest, area.x, area.y, area.w, area.h);
+      drawVisionResult(context, {...latest, objects: latest.objects.map(object => ({...object, label: semanticObjectName(object, language), category_labels: undefined}))}, area.x, area.y, area.w, area.h);
       if (performance.now() - latest.captured_ms >= VISION_TTL_MS) return;
       const target = selected && latest.objects.find(o => o.track_id === selected?.track_id && o.label === selected.label);
       context.save();
