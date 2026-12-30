@@ -3,31 +3,23 @@ export type CaptureStage = "starting" | "ready" | "captured" | "empty" | "tracki
 
 const labels = {
   pl: {
-    title: "Venom XR · Mapa przestrzenna",
-    setup: "Uzupełnij Space Setup w ustawieniach Questa. Następnie zaakceptuj dostęp do danych przestrzennych w Quest Browser.",
-    instructions: "W goglach naciśnij spust raz, aby pobrać aktualnie wykryte powierzchnie lub siatkę oraz pozycję headsetu. Ponowne naciśnięcie po udanym odczycie kończy sesję i udostępnia pliki.",
-    exitHelp: "Wyjście systemowym menu przed zakończeniem anuluje zapis. Mapa zachowuje lokalny układ WebXR w metrach, a pozycja headsetu pozostaje osobnym plikiem.",
+    title: "Skan pomieszczenia",
     capability: {
       checking: "Sprawdzam obsługę WebXR AR…",
       possible: "WebXR AR dostępne. Dostęp do sceny zostanie sprawdzony przy wejściu.",
       unavailable: "Pozyskiwanie sceny niedostępne. Otwórz tę stronę w Quest Browser przez HTTPS.",
     },
-    start: "Rozpocznij pozyskiwanie",
+    start: "Rozpocznij skan",
     cancel: "Anuluj",
     back: "Powrót do XR",
     exportTitle: "Eksport lokalny",
-    exportInfo: (count: number, tracked: boolean) => count + " warstw · pozycja headsetu " + (tracked ? "śledzona" : "ograniczona") + " · kwalifikacja pending.",
+    exportInfo: (mapId: string) => "Identyfikator mapy: " + mapId,
     downloadMap: "Pobierz mapę JSON",
     downloadPose: "Pobierz pozycję headsetu",
     importHelp: "W panelu Vision wybierz sesję pozyskania i zaimportuj plik mapy ze źródłem Quest. Plik pozycji zachowaj do przyszłej kalibracji.",
-    hudTitle: "Venom · Mapa przestrzenna",
     hudCancel: "Wyjdź systemowym menu, aby anulować",
-    captured: (count?: number) => "Zapisano warstwy: " + count + ". Spust: zakończ i przygotuj pliki.",
-    previewCounts: (planes: number, meshes: number, sectors: number, points: number, stale: boolean, limited: boolean) => `Płaszczyzny: ${planes} · Siatki: ${meshes} · Kierunki: ${sectors}/12 · Punkty: ${points} · Pokrycie nieznane` + (stale ? " · Dane nieświeże" : "") + (limited ? " · Pozycja ograniczona" : ""),
-    hudControls: "A: pauza · B: cofnij punkt · X: etykiety · chwyt: punkt po utrwaleniu",
-    roomHelp: "Chwyt dwa razy: uruchom systemowe Space Setup",
+    captured: () => "Mapa pokoju gotowa. Oznacz przedmioty lub zakończ skan.",
     downloadAnnotations: "Pobierz punkty adnotacji",
-    previewHelp: "W podglądzie pokazujemy rzeczywistą geometrię systemową. Odwiedzone kierunki są wskazówką orientacji, pokrycie pokoju jest nieznane.",
     stages: {
       paused: "Pauza. A: wznów.",
       "setup-confirm": "Potwierdź chwyt ponownie, aby otworzyć Space Setup.",
@@ -49,10 +41,7 @@ const labels = {
     },
   },
   en: {
-    title: "Venom XR · Spatial map",
-    setup: "Complete Space Setup in Quest settings. Then allow access to spatial data in Quest Browser.",
-    instructions: "In the headset, press the trigger once to capture detected surfaces or meshes and the headset pose. Press again after a successful capture to end the session and prepare the files.",
-    exitHelp: "Exiting through the system menu before finishing cancels the recording. The map uses the local WebXR coordinate system in meters, and the headset pose is stored separately.",
+    title: "Room scan",
     capability: {
       checking: "Checking WebXR AR support…",
       possible: "WebXR AR is available. Scene access will be checked when entering.",
@@ -62,18 +51,13 @@ const labels = {
     cancel: "Cancel",
     back: "Back to XR",
     exportTitle: "Local export",
-    exportInfo: (count: number, tracked: boolean) => count + " layers · headset pose " + (tracked ? "tracked" : "limited") + " · qualification pending.",
+    exportInfo: (mapId: string) => "Map ID: " + mapId,
     downloadMap: "Download JSON map",
     downloadPose: "Download headset pose",
     importHelp: "In Vision, select a scan session and import the map as a Quest source. Keep the pose file for future calibration.",
-    hudTitle: "Venom · Spatial map",
     hudCancel: "Exit through the system menu to cancel",
-    captured: (count?: number) => "Layers captured: " + count + ". Trigger: finish and prepare files.",
-    previewCounts: (planes: number, meshes: number, sectors: number, points: number, stale: boolean, limited: boolean) => `Planes: ${planes} · Meshes: ${meshes} · Directions: ${sectors}/12 · Points: ${points} · Coverage unknown` + (stale ? " · Stale scene" : "") + (limited ? " · Limited tracking" : ""),
-    hudControls: "A: pause · B: undo point · X: labels · grip: point after capture",
-    roomHelp: "Grip twice: open system Space Setup",
+    captured: () => "Room map ready. Mark objects or finish the scan.",
     downloadAnnotations: "Download annotation points",
-    previewHelp: "The preview shows actual system geometry. Visited directions indicate orientation, room coverage is unknown.",
     stages: {
       paused: "Paused. A: resume.",
       "setup-confirm": "Grip again to confirm Space Setup.",
@@ -95,10 +79,7 @@ const labels = {
     },
   },
   de: {
-    title: "Venom XR · Raumkarte",
-    setup: "Space Setup in den Quest-Einstellungen abschließen. Dann den Zugriff auf Raumdaten im Quest Browser erlauben.",
-    instructions: "Im Headset den Trigger einmal drücken, um erkannte Flächen oder Netze und die Headset-Pose zu erfassen. Nach erfolgreicher Erfassung erneut drücken, um die Sitzung zu beenden und die Dateien bereitzustellen.",
-    exitHelp: "Das Verlassen über das Systemmenü vor dem Abschluss bricht die Aufzeichnung ab. Die Karte verwendet das lokale WebXR-Koordinatensystem in Metern. Die Headset-Pose wird separat gespeichert.",
+    title: "Raumscan",
     capability: {
       checking: "WebXR-AR-Unterstützung wird geprüft…",
       possible: "WebXR AR ist verfügbar. Der Szenenzugriff wird beim Start geprüft.",
@@ -108,18 +89,13 @@ const labels = {
     cancel: "Abbrechen",
     back: "Zurück zu XR",
     exportTitle: "Lokaler Export",
-    exportInfo: (count: number, tracked: boolean) => count + " Ebenen · Headset-Pose " + (tracked ? "verfolgt" : "eingeschränkt") + " · Qualifikation ausstehend.",
+    exportInfo: (mapId: string) => "Karten-ID: " + mapId,
     downloadMap: "JSON-Karte herunterladen",
     downloadPose: "Headset-Pose herunterladen",
     importHelp: "In Vision eine Scan-Sitzung auswählen und die Karte als Quest-Quelle importieren. Die Pose-Datei für die spätere Kalibrierung aufbewahren.",
-    hudTitle: "Venom · Raumkarte",
     hudCancel: "Zum Abbrechen das Systemmenü verwenden",
-    captured: (count?: number) => "Erfasste Ebenen: " + count + ". Trigger: beenden und Dateien vorbereiten.",
-    previewCounts: (planes: number, meshes: number, sectors: number, points: number, stale: boolean, limited: boolean) => `Flächen: ${planes} · Netze: ${meshes} · Richtungen: ${sectors}/12 · Punkte: ${points} · Abdeckung unbekannt` + (stale ? " · Veraltete Szene" : "") + (limited ? " · Eingeschränkte Pose" : ""),
-    hudControls: "A: Pause · B: Punkt löschen · X: Labels · Grip: Punkt nach Erfassung",
-    roomHelp: "Grip zweimal: System Space Setup öffnen",
+    captured: () => "Raumkarte bereit. Objekte markieren oder Scan beenden.",
     downloadAnnotations: "Annotationspunkte herunterladen",
-    previewHelp: "Die Vorschau zeigt tatsächliche Systemgeometrie. Besuchte Richtungen zeigen die Orientierung, Raumabdeckung ist unbekannt.",
     stages: {
       paused: "Pause. A: fortsetzen.",
       "setup-confirm": "Grip erneut drücken, um Space Setup zu bestätigen.",
@@ -149,6 +125,6 @@ export function spatialCaptureLabels(lang: string): SpatialCaptureLabels {
   return labels[key === "de" || key === "en" ? key : "pl"];
 }
 
-export function captureMessage(labels: SpatialCaptureLabels, stage: CaptureStage, detail?: number) {
-  return stage === "captured" ? labels.captured(detail) : labels.stages[stage];
+export function captureMessage(labels: SpatialCaptureLabels, stage: CaptureStage) {
+  return stage === "captured" ? labels.captured() : labels.stages[stage];
 }

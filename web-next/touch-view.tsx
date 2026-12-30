@@ -1,6 +1,7 @@
 import { useState, useRef, useImperativeHandle, type Ref } from "react";
 import type { Hands, Robot, Pad } from "./controls";
 import { bindings } from "./bindings";
+import { touchShape } from "./touch-shape";
 
 export type TouchDisplay = { show: (hands: Hands) => void };
 function read(pad?: Pad) {
@@ -94,17 +95,17 @@ export function TouchView({
               </defs>
               <g transform={left ? "" : "translate(200 0) scale(-1 1)"}>
                 <path
-                  d="M56 54 Q15 54 28 24 Q50 4 75 28Z"
+                  d={touchShape.trigger}
                   fill={lit(0)}
                   stroke="#9eafbf"
                   strokeWidth="2"
                 />
                 <path
-                  d="M30 105 Q8 24 96 24 Q185 24 175 89 Q171 116 135 126 L102 180 Q92 200 60 185 Q42 177 43 159Z"
+                  d={touchShape.body}
                   fill={"url(#" + side + ")"}
                 />
                 <path
-                  d="M129 111 Q156 111 146 132 L132 151 Q117 154 117 141Z"
+                  d={touchShape.grip}
                   fill={lit(1)}
                   stroke="#b4c6d9"
                   strokeWidth="2"

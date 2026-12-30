@@ -3,6 +3,8 @@ import { captureScene, captureControls, sceneLayers, hasSceneDetection, CaptureE
 import { ScenePreview, type SurfaceAnnotation } from "./spatial-scene-preview";
 import { poseProgress, type Progress } from "./spatial-scan-transfer";
 import { captureMessage, type CaptureStage, type SpatialCaptureLabels } from "./spatial-capture-labels";
+import { drawScanPad } from "./touch-shape";
+import { scanActions, scanStep, type ScanGuide } from "./scan-guide";
 
 export function startFailure(error: unknown): CaptureStage {
   if (error instanceof DOMException) {
@@ -19,8 +21,8 @@ export async function collectQuestScene(
   signal: AbortSignal,
   onStage: (stage: CaptureStage, detail?: number) => void,
   labels: SpatialCaptureLabels,
+  guide: ScanGuide,
   report?: (progress: Progress) => void,
-  connection?: () => string,
 ): Promise<SceneCapture | null> {
   const renderer = new THREE.WebGLRenderer({ alpha: true });
   renderer.xr.enabled = true;
@@ -31,11 +33,11 @@ export async function collectQuestScene(
   const preview = new ScenePreview(scene);
   const canvas = document.createElement("canvas");
   canvas.width = 1200;
-  canvas.height = 300;
+  canvas.height = 360;
   const context = canvas.getContext("2d");
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const hud = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.3), new THREE.MeshBasicMaterial({ map: texture }));
+  const hud = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.35), new THREE.MeshBasicMaterial({ map: texture }));
   scene.add(hud);
   const controls = captureControls();
   const sessionId = crypto.randomUUID();
@@ -60,7 +62,6 @@ export async function collectQuestScene(
   let tracking = false;
   let limited = false;
   let pendingPoint: XRInputSource | undefined;
-  const sectors = new Set<number>();
   const annotations: SurfaceAnnotation[] = [];
   const previousButtons = new Map<XRInputSource, boolean[]>();
   let lastHud = "";
@@ -68,26 +69,34 @@ export async function collectQuestScene(
 
   function drawHud() {
     if (!context) return;
-    const message = captureMessage(labels, currentStage, detail);
-    const counts = labels.previewCounts(layers.filter(layer => layer.kind === "polygon").length, layers.filter(layer => layer.kind === "mesh").length, sectors.size, annotations.length, !fresh, limited);
-    const connectionText = connection?.() ?? "";
-    const controlsText = currentStage === "empty" || currentStage === "setup-confirm"
-      ? labels.roomHelp : labels.hudControls;
-    const signature = [message, counts, controlsText, connectionText].join("|");
+    const step = scanStep(currentStage, !!snapshot);
+    const { left, right, actions } = scanActions(guide, currentStage, !!snapshot, annotations.length);
+    const message = currentStage === "ready" || currentStage === "captured"
+      ? guide.descriptions[step - 1] : currentStage === "tracking" ? guide.tracking : captureMessage(labels, currentStage);
+    const signature = [step, message, actions.join("|"), annotations.length].join("|");
     if (signature === lastHud) return;
     lastHud = signature;
     context.fillStyle = "#071728";
     context.fillRect(0, 0, canvas.width, canvas.height);
+    context.textAlign = "left";
+    context.textBaseline = "alphabetic";
     context.fillStyle = "#61f1cf";
-    context.font = "bold 42px sans-serif";
-    context.fillText(labels.hudTitle + (connectionText ? " · " + connectionText : ""), 30, 55, canvas.width - 60);
+    context.font = "bold 40px sans-serif";
+    context.fillText(`${guide.step} ${step}/3 · ${guide.steps[step - 1]}`, 30, 53, canvas.width - 60);
     context.fillStyle = "#ebf7ff";
-    context.font = "34px sans-serif";
-    context.fillText(message, 30, 115, canvas.width - 60);
-    context.font = "29px sans-serif";
-    context.fillText(counts, 30, 170, canvas.width - 60);
-    context.fillText(controlsText, 30, 225, canvas.width - 60);
-    context.fillText(labels.hudCancel, 30, 275, canvas.width - 60);
+    context.font = "30px sans-serif";
+    context.fillText(message, 30, 102, canvas.width - 60);
+    if (snapshot) context.fillText(`${guide.points}: ${annotations.length}`, 30, 145);
+    for (const [index, action] of actions.entries()) {
+      context.fillStyle = index < 2 ? "#61f1cf" : "#ebf7ff";
+      context.font = index < 2 ? "bold 30px sans-serif" : "26px sans-serif";
+      context.fillText(action, 230 + (index % 2) * 400, 187 + Math.floor(index / 2) * 43, 390);
+    }
+    if (left.length) { context.save(); context.translate(10, 155); drawScanPad(context, true, left); context.restore(); }
+    if (right.length) { context.save(); context.translate(990, 155); drawScanPad(context, false, right); context.restore(); }
+    context.fillStyle = "#a5bacd";
+    context.font = "22px sans-serif";
+    context.fillText(labels.hudCancel, 230, 330, 750);
     texture.needsUpdate = true;
   }
   function stage(value: CaptureStage, nextDetail?: number) {
@@ -138,7 +147,6 @@ export async function collectQuestScene(
     roomPending = false;
     layers = [];
     preview.update([]);
-    sectors.clear();
     fresh = false;
     lastPreview = -Infinity;
     firstFrame = Infinity;
@@ -220,11 +228,11 @@ export async function collectQuestScene(
             hud.position.set(position.x, position.y, position.z);
             hud.quaternion.set(orientation.x, orientation.y, orientation.z, orientation.w);
             hud.translateZ(-1.6);
+            hud.translateY(0.36);
           }
           sampleButtons();
           if (!paused) {
-            const sector = preview.updateHeading(pose ?? null);
-            if (sector !== undefined) sectors.add(sector);
+            preview.updateHeading(pose ?? null);
             if (!tracking) {
               fresh = false;
               controls.cancelPending();

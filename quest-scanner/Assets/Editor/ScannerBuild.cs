@@ -75,6 +75,7 @@ public static class ScannerBuild
         var config = OVRProjectConfig.CachedProjectConfig;
         config.targetDeviceTypes = new List<OVRProjectConfig.DeviceType> { OVRProjectConfig.DeviceType.Quest3 };
         config.sceneSupport = OVRProjectConfig.FeatureSupport.Supported;
+        config.handTrackingSupport = OVRProjectConfig.HandTrackingSupport.ControllersAndHands;
         config.insightPassthroughSupport = OVRProjectConfig.FeatureSupport.Supported;
         config.isPassthroughCameraAccessEnabled = true;
         OVRProjectConfig.CommitProjectConfig(config);
@@ -91,7 +92,7 @@ public static class ScannerBuild
         var rig = gameObject.GetComponent<OVRCameraRig>();
         var manager = gameObject.GetComponent<OVRManager>();
         if (manager == null) manager = gameObject.AddComponent<OVRManager>();
-        manager.trackingOriginType = OVRManager.TrackingOrigin.Stage;
+        manager.trackingOriginType = OVRManager.TrackingOrigin.EyeLevel;
         manager.isInsightPassthroughEnabled = true;
         foreach (var camera in gameObject.GetComponentsInChildren<Camera>(true))
         {
@@ -107,12 +108,12 @@ public static class ScannerBuild
         var eye = gameObject.transform.Find("TrackingSpace/CenterEyeAnchor");
         if (eye == null) throw new InvalidOperationException("Center eye anchor unavailable.");
         hudObject.transform.SetParent(eye, false);
-        hudObject.transform.localPosition = new Vector3(0, 0.18f, 1.6f);
+        hudObject.transform.localPosition = new Vector3(0, 0.36f, 1.6f);
         var hud = hudObject.AddComponent<TextMesh>();
         hud.anchor = TextAnchor.MiddleCenter;
         hud.alignment = TextAlignment.Center;
         hud.fontSize = 48;
-        hud.characterSize = 0.013f;
+        hud.characterSize = 0.010f;
         hud.color = Color.white;
         logic.Hud = hud;
         var material = new Material(Shader.Find("Sprites/Default")) { color = Color.cyan };
