@@ -41,6 +41,13 @@ final class QuestSession {
             this.size = size;
             this.stereo = stereo;
         }
+
+        private static Profile operatorProfile(String wire) {
+            for (Profile profile : values()) {
+                if (profile.stereo && profile.wire.equals(wire)) return profile;
+            }
+            return null;
+        }
     }
 
     final Scope scope;
@@ -68,6 +75,14 @@ final class QuestSession {
     }
 
     synchronized boolean ready() { return !closed && bodyLimit > 0; }
+
+    synchronized boolean allowsOperatorProfileControl() {
+        return ready() && scope == Scope.OPERATOR && profile.stereo;
+    }
+
+    synchronized Profile requestedOperatorProfile(String wire) {
+        return allowsOperatorProfileControl() ? Profile.operatorProfile(wire) : null;
+    }
 
     synchronized int bodyLimit() { return ready() ? bodyLimit : 0; }
 

@@ -1,0 +1,437 @@
+package pl.venom.xr.scan;
+
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.ImageFormat;
+import android.graphics.Rect;
+import android.graphics.YuvImage;
+import android.hardware.camera2.*;
+import android.media.Image;
+import android.media.ImageReader;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.SystemClock;
+import android.util.Base64;
+import android.util.Log;
+import android.util.Size;
+import java.io.*;
+import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.security.cert.CertificateFactory;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import javax.net.ssl.*;
+import org.json.JSONObject;
+import org.json.JSONArray;
+
+/** Local operator session. No image or depth buffer is persisted. */
+public final class EnvironmentTransport {
+    private static final String TAG = "VenomEnvironment";
+    private static final String ROOT = "/api/vision/v1/quest/";
+    private final Activity activity;
+    private final String session, controlId;
+    private final int controlRevision;
+    private final Endpoint endpoint;
+    private final boolean useRgb, useDepth;
+    private final ExecutorService uploader = Executors.newSingleThreadExecutor();
+    private final HandlerThread cameraThread = new HandlerThread("VenomEnvironmentRGB");
+    private Handler cameraHandler;
+    private ImageReader reader;
+    private CameraDevice camera;
+    private CameraCaptureSession capture;
+    private volatile HttpsURLConnection connection;
+    private volatile boolean stopped, uploading;
+    private volatile boolean rgbHeld, rgbRunning, rgbFailed;
+    // These callbacks and resources are confined to cameraHandler.
+    private boolean opening, waitingClose;
+    private volatile String report = "oczekiwanie na próbkę";
+    private JSONObject rgb;
+    private volatile int rgbGeneration;
+    private long nextRgb, rgbReceived;
+    // Both callbacks run on cameraHandler. Bound the exact timestamp match cache.
+    private final LinkedHashMap<Long, TotalCaptureResult> captureResults = new LinkedHashMap<>();
+
+    public EnvironmentTransport(Activity activity, String session, boolean useRgb, boolean useDepth, String controlId, int controlRevision) throws Exception {
+        this.activity = activity;
+        this.session = session;
+        this.useRgb = useRgb;
+        this.useDepth = useDepth;
+        if (!session.matches("[0-9a-f]{32}") || !controlId.matches("[0-9a-f]{32}") || controlRevision < 1)
+            throw new SecurityException("Invalid control session");
+        this.controlId = controlId;
+        this.controlRevision = controlRevision;
+        endpoint = new Endpoint(activity);
+        if (useRgb) {
+            rgbHeld = true;
+            cameraThread.start();
+            cameraHandler = new Handler(cameraThread.getLooper());
+            cameraHandler.post(this::openCamera);
+        }
+    }
+
+    /** Shared pinned CA and verified local origin for data and control requests. */
+    static final class Endpoint {
+        private final String origin;
+        private final SSLSocketFactory tls;
+
+        Endpoint(Activity activity) throws Exception {
+            try (InputStream input = activity.getAssets().open("venom_environment_origin.txt")) {
+                byte[] data = new byte[256];
+                int size = input.read(data);
+                origin = new String(data, 0, size, StandardCharsets.US_ASCII).trim();
+            }
+            if (!origin.matches("https://(?:10\\.\\d{1,3}|192\\.168|172\\.(?:1[6-9]|2[0-9]|3[01]))\\.\\d{1,3}\\.\\d{1,3}:3443"))
+                throw new SecurityException("Invalid local transport configuration");
+            KeyStore trust = KeyStore.getInstance(KeyStore.getDefaultType());
+            trust.load(null, null);
+            try (InputStream ca = activity.getAssets().open("venom_environment_ca.crt")) {
+                trust.setCertificateEntry("venom", CertificateFactory.getInstance("X.509").generateCertificate(ca));
+            }
+            TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            factory.init(trust);
+            SSLContext ssl = SSLContext.getInstance("TLS");
+            ssl.init(null, factory.getTrustManagers(), null);
+            tls = ssl.getSocketFactory();
+        }
+
+        HttpsURLConnection connect(String path, byte[] body) throws Exception {
+            HttpsURLConnection request = (HttpsURLConnection) URI.create(origin + ROOT + path).toURL().openConnection();
+            request.setSSLSocketFactory(tls);
+            request.setInstanceFollowRedirects(false);
+            request.setConnectTimeout(3500);
+            request.setReadTimeout(5000);
+            request.setUseCaches(false);
+            request.setRequestMethod("POST");
+            request.setDoOutput(true);
+            request.setRequestProperty("Origin", origin);
+            request.setRequestProperty("Sec-Fetch-Site", "same-origin");
+            request.setRequestProperty("X-Vision-Quest-Scope", "operator");
+            request.setRequestProperty("Content-Type", "application/json");
+            request.setFixedLengthStreamingMode(body.length);
+            return request;
+        }
+    }
+
+    private static int meta(CameraCharacteristics c, String name) {
+        for (CameraCharacteristics.Key<?> key : c.getKeys()) {
+            if (!key.getName().equals("com.meta.extra_metadata." + name)) continue;
+            Object value = c.get(key);
+            if (value instanceof Number) return ((Number)value).intValue();
+            if (value instanceof byte[] && ((byte[])value).length == 1) return ((byte[])value)[0];
+        }
+        return -1;
+    }
+
+    private static boolean finiteArray(float[] values, int length) {
+        if (values == null || values.length != length) return false;
+        for (float value : values) if (!Float.isFinite(value)) return false;
+        return true;
+    }
+
+    private static JSONArray numbers(float[] values) throws Exception {
+        JSONArray result = new JSONArray();
+        for (float value : values) result.put((double)value);
+        return result;
+    }
+
+    private static JSONObject factoryGeometry(CameraCharacteristics info) throws Exception {
+        Integer reference = info.get(CameraCharacteristics.LENS_POSE_REFERENCE);
+        String label = Integer.valueOf(CameraCharacteristics.LENS_POSE_REFERENCE_GYROSCOPE).equals(reference)
+                ? "gyroscope" : Integer.valueOf(CameraCharacteristics.LENS_POSE_REFERENCE_PRIMARY_CAMERA).equals(reference)
+                ? "primary_camera" : "undefined";
+        JSONObject geometry = new JSONObject().put("projection_source", "camera2_factory")
+                .put("lens_pose_reference", label);
+        float[] rotation = info.get(CameraCharacteristics.LENS_POSE_ROTATION);
+        float[] translation = info.get(CameraCharacteristics.LENS_POSE_TRANSLATION);
+        float[] distortion = info.get(CameraCharacteristics.LENS_DISTORTION);
+        float[] intrinsics = info.get(CameraCharacteristics.LENS_INTRINSIC_CALIBRATION);
+        Rect active = info.get(CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE);
+        // These are raw Android factory quantities, not a transform to the XR tracking space.
+        if (!"undefined".equals(label)) {
+            if (finiteArray(rotation, 4)) {
+                float norm = 0;
+                for (float q : rotation) norm += q*q;
+                if (Math.abs(norm-1) < .001f) geometry.put("lens_pose_rotation_xyzw", numbers(rotation));
+            }
+            if (finiteArray(translation, 3)) geometry.put("lens_pose_translation_m", numbers(translation));
+        }
+        if (finiteArray(distortion, 5)) geometry.put("distortion", numbers(distortion));
+        if (finiteArray(intrinsics, 5)) geometry.put("lens_intrinsic_calibration", numbers(intrinsics));
+        if (active != null && !active.isEmpty()) geometry.put("pre_correction_active_array", new JSONArray()
+                .put(active.left).put(active.top).put(active.right).put(active.bottom));
+        return geometry;
+    }
+
+    private static JSONObject imageCalibration(CameraCharacteristics info, TotalCaptureResult result) throws Exception {
+        if (result == null) return null;
+        Rect full = new Rect(0,0,1280,1280);
+        Rect area = info.get(CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE);
+        Rect crop = result.get(CaptureResult.SCALER_CROP_REGION);
+        Integer correction = result.get(CaptureResult.DISTORTION_CORRECTION_MODE);
+        // Native intrinsics are defined on the pre-correction array. No exact frame
+        // calibration is claimed if the capture did not report the expected sampling grid.
+        if (!full.equals(area) || !full.equals(crop) ||
+                !Integer.valueOf(CaptureResult.DISTORTION_CORRECTION_MODE_OFF).equals(correction)) return null;
+        float[] lens = result.get(CaptureResult.LENS_INTRINSIC_CALIBRATION);
+        if (lens == null) lens = info.get(CameraCharacteristics.LENS_INTRINSIC_CALIBRATION);
+        if (!finiteArray(lens,5) || lens[0] <= 0 || lens[1] <= 0 || lens[2] < 0 || lens[2] >= 1280 ||
+                lens[3] < 0 || lens[3] >= 1280 || Math.abs(lens[4]) > .001f) return null;
+        return new JSONObject().put("fx", lens[0]/2f).put("fy", lens[1]/2f)
+                .put("cx", lens[2]/2f).put("cy", lens[3]/2f).put("frame_id", "quest_camera2_left");
+    }
+
+    private void openCamera() {
+        if (stopped) { finishCameraRelease(); return; }
+        try {
+            CameraManager manager = activity.getSystemService(CameraManager.class);
+            String left = null;
+            CameraCharacteristics info = null;
+            for (String id : manager.getCameraIdList()) {
+                CameraCharacteristics c = manager.getCameraCharacteristics(id);
+                if (meta(c, "camera_source") == 0 && meta(c,"position") == 0) {
+                    if (left != null) throw new IllegalStateException("Duplicate left camera");
+                    left = id;
+                    info = c;
+                }
+            }
+            if (left == null || !Arrays.asList(info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                    .getOutputSizes(ImageFormat.YUV_420_888)).contains(new Size(1280,1280)))
+                throw new IllegalStateException("Quest left camera unavailable");
+            final CameraCharacteristics characteristics = info;
+            final JSONObject geometry = factoryGeometry(info);
+            int[] corrections = info.get(CameraCharacteristics.DISTORTION_CORRECTION_AVAILABLE_MODES);
+            final boolean canDisableCorrection = corrections != null && Arrays.stream(corrections)
+                    .anyMatch(value -> value == CaptureRequest.DISTORTION_CORRECTION_MODE_OFF);
+            final boolean realtime = Integer.valueOf(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME)
+                    .equals(info.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE));
+            reader = ImageReader.newInstance(1280,1280,ImageFormat.YUV_420_888,3);
+            reader.setOnImageAvailableListener(r -> sample(r, characteristics, geometry, realtime), cameraHandler);
+            opening = true;
+            manager.openCamera(left, new CameraDevice.StateCallback() {
+                @Override public void onOpened(CameraDevice c) {
+                    opening = false;
+                    camera = c;
+                    if (stopped || rgbFailed) { closeCamera(); return; }
+                    try {
+                        CaptureRequest.Builder request = c.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+                        request.addTarget(reader.getSurface());
+                        if (canDisableCorrection) request.set(CaptureRequest.DISTORTION_CORRECTION_MODE,
+                                CaptureRequest.DISTORTION_CORRECTION_MODE_OFF);
+                        c.createCaptureSession(Collections.singletonList(reader.getSurface()), new CameraCaptureSession.StateCallback() {
+                            @Override public void onConfigured(CameraCaptureSession s) {
+                                if (stopped || rgbFailed) { s.close(); return; }
+                                capture = s;
+                                try { s.setRepeatingRequest(request.build(), new CameraCaptureSession.CaptureCallback() {
+                                    @Override public void onCaptureCompleted(CameraCaptureSession session,
+                                            CaptureRequest request, TotalCaptureResult result) {
+                                        Long timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP);
+                                        if (timestamp == null || stopped) return;
+                                        captureResults.put(timestamp, result);
+                                        if (captureResults.size() > 8) captureResults.remove(captureResults.keySet().iterator().next());
+                                        // A Camera2 result can arrive just after its image. Attach only to the
+                                        // still-pending record with that exact sensor timestamp, under the same lock.
+                                        synchronized (EnvironmentTransport.this) {
+                                            if (rgb == null || rgb.has("calibration") || !Long.toString(timestamp).equals(
+                                                    rgb.optJSONObject("timestamp").optString("ns"))) return;
+                                            try {
+                                                JSONObject calibration = imageCalibration(characteristics, result);
+                                                if (calibration != null) rgb.put("calibration", calibration);
+                                            } catch (Exception e) { Log.w(TAG, "Camera2 frame calibration unavailable"); }
+                                        }
+                                    }
+                                }, cameraHandler); rgbRunning = true; }
+                                catch (CameraAccessException e) { cameraError(); }
+                            }
+                            @Override public void onConfigureFailed(CameraCaptureSession s) { s.close(); cameraError(); }
+                        }, cameraHandler);
+                    } catch (Exception e) { cameraError(); }
+                }
+                @Override public void onDisconnected(CameraDevice c) { failedCamera(c); }
+                @Override public void onError(CameraDevice c, int error) { failedCamera(c); }
+                @Override public void onClosed(CameraDevice c) {
+                    if (camera == c) camera = null;
+                    waitingClose = false;
+                    finishCameraRelease();
+                }
+            }, cameraHandler);
+        } catch (Exception e) { opening = false; cameraError(); }
+    }
+
+    private void failedCamera(CameraDevice device) {
+        opening = false;
+        camera = device;
+        cameraError();
+    }
+
+    private void cameraError() {
+        rgbFailed = true;
+        report = "kamera RGB niedostępna";
+        synchronized (this) { rgb = null; }
+        closeCamera();
+        Log.w(TAG, "Quest Camera2 left unavailable");
+    }
+
+    private static String jpeg(Image image) throws IOException {
+        final int width = 640;
+        byte[] nv21 = new byte[width * width * 3 / 2];
+        Image.Plane[] planes = image.getPlanes();
+        for (int i = 0; i < planes.length; i++) {
+            Image.Plane plane = planes[i];
+            ByteBuffer data = plane.getBuffer();
+            int side = i == 0 ? width : width / 2;
+            for (int y = 0; y < side; y++) {
+                for (int x = 0; x < side; x++) {
+                    int src = y * 2 * plane.getRowStride() + x * 2 * plane.getPixelStride();
+                    int dst = i == 0 ? y * width + x : width * width + y * width + x * 2 + (i == 1 ? 1 : 0);
+                    nv21[dst] = data.get(src);
+                }
+            }
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if (!new YuvImage(nv21,ImageFormat.NV21,width,width,null).compressToJpeg(new Rect(0,0,width,width),85,out))
+            throw new IOException("JPEG conversion failed");
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+    }
+
+    private void sample(ImageReader source, CameraCharacteristics info, JSONObject geometry, boolean realtime) {
+        int generation = rgbGeneration;
+        try (Image image = source.acquireLatestImage()) {
+            long now = SystemClock.elapsedRealtime();
+            if (image == null || stopped || now < nextRgb || image.getTimestamp() <= 0) return;
+            nextRgb = now + 1000;
+            JSONObject stamp = new JSONObject().put("ns", Long.toString(image.getTimestamp()))
+                    .put("clock_domain", realtime ? "android_elapsed_realtime" : "quest_camera2_sensor")
+                    .put("kind", "exposure");
+            JSONObject record = new JSONObject().put("timestamp",stamp).put("valid",true)
+                    .put("width",640).put("height",640).put("frame_id","quest_camera2_left")
+                    .put("jpeg_base64",jpeg(image)).put("geometry", geometry);
+            JSONObject calibration = imageCalibration(info, captureResults.remove(image.getTimestamp()));
+            if (calibration != null) record.put("calibration",calibration);
+            synchronized (this) {
+                if (!stopped && generation == rgbGeneration) { rgb = record; rgbReceived = now; }
+            }
+        } catch (Exception e) { if (!stopped) cameraError(); }
+    }
+
+    private static void normalizeStamp(JSONObject stamp) throws Exception {
+        if (stamp.optString("uncertainty_ns", "").isEmpty()) stamp.remove("uncertainty_ns");
+        if (stamp.optString("ns", "").isEmpty()) stamp.put("ns", JSONObject.NULL);
+    }
+
+    private static JSONObject parse(String record) throws Exception {
+        JSONObject value = new JSONObject(record);
+        normalizeStamp(value.getJSONObject("timestamp"));
+        JSONObject calibration = value.optJSONObject("calibration");
+        if (calibration == null || calibration.optDouble("fx",0) <= 0) value.remove("calibration");
+        JSONObject geometry = value.optJSONObject("geometry");
+        if (geometry == null || geometry.optString("projection_source", "").isEmpty()) value.remove("geometry");
+        else if (geometry.has("sample_timestamp")) normalizeStamp(geometry.getJSONObject("sample_timestamp"));
+        if (!value.optBoolean("valid")) {
+            value.remove("position_m");
+            value.remove("orientation_xyzw");
+            value.remove("data_base64");
+            value.remove("jpeg_base64");
+            value.remove("calibration");
+            value.remove("geometry");
+        }
+        return value;
+    }
+
+    private static JSONObject unavailable(String clock, String frame, int size) throws Exception {
+        return new JSONObject().put("timestamp",new JSONObject().put("ns",JSONObject.NULL)
+            .put("clock_domain",clock).put("kind","unknown")).put("frame_id",frame)
+            .put("valid",false).put("width",size).put("height",size);
+    }
+
+    private JSONObject envelope() throws Exception {
+        return new JSONObject().put("version",1).put("source_id","quest").put("session_id",session).put("scope","operator");
+    }
+
+    public synchronized boolean hasFreshRgb() {
+        return rgb != null && SystemClock.elapsedRealtime() - rgbReceived < 1800;
+    }
+
+    public synchronized void invalidateTracking() {
+        ++rgbGeneration;
+        rgb = null;
+    }
+
+    public synchronized String publish(int n, int epoch, String depth, String pose) throws Exception {
+        if (stopped || uploading) return report;
+        JSONObject packet = envelope().put("sequence",n).put("tracking_epoch",Integer.toString(epoch))
+                .put("control_id", controlId).put("control_revision", controlRevision);
+        if (!pose.isEmpty()) packet.put("pose",parse(pose));
+        if (!depth.isEmpty()) packet.put("depth",parse(depth));
+        if (rgb != null && SystemClock.elapsedRealtime() - rgbReceived < 1800) packet.put("rgb",rgb);
+        rgb = null; // Never resend an old camera sample in another observation.
+        if (useRgb && !packet.has("rgb")) packet.put("rgb", unavailable("quest_camera2_sensor","quest_camera2_left",640));
+        if (useDepth && !packet.has("depth")) packet.put("depth", unavailable("quest_environment_depth","quest_environment_depth_left",320)
+                .put("encoding","float32-le-meters"));
+        final String sensors = (useRgb ? (packet.getJSONObject("rgb").optBoolean("valid") ? "RGB " : "RGB brak ") : "")
+                + (useDepth ? (packet.getJSONObject("depth").optBoolean("valid") ? "DEPTH" : "DEPTH brak") : "");
+        uploading = true;
+        uploader.execute(() -> {
+            try {
+                if (!stopped) report = sensors + " · HTTP " + post("environment-observation", packet, false);
+            } catch (Exception e) { report = "transport: " + e.getClass().getSimpleName(); }
+            finally { uploading = false; }
+        });
+        return report;
+    }
+
+    private int post(String path, JSONObject data, boolean stopping) throws Exception {
+        byte[] body = data.toString().getBytes(StandardCharsets.UTF_8);
+        HttpsURLConnection request = endpoint.connect(path, body);
+        connection = request;
+        try {
+            if (!stopping && stopped) throw new IOException("Stopped");
+            try (OutputStream out = request.getOutputStream()) { out.write(body); }
+            return request.getResponseCode();
+        } finally { request.disconnect(); connection = null; }
+    }
+
+    private void closeCamera() {
+        rgbRunning = false;
+        captureResults.clear();
+        if (capture != null) { capture.close(); capture = null; }
+        if (camera != null && !waitingClose) {
+            waitingClose = true;
+            camera.close();
+        }
+        if (reader != null) { reader.close(); reader = null; }
+        finishCameraRelease();
+    }
+
+    private void finishCameraRelease() {
+        // Keep the handler alive until an in-flight open completes and Camera2
+        // acknowledges close. A STOP request alone is not proof of release.
+        if ((stopped || rgbFailed) && !opening && !waitingClose && camera == null && reader == null) {
+            rgbHeld = false;
+            cameraThread.quitSafely();
+        }
+    }
+
+    public boolean isRgbHeld() { return rgbHeld; }
+    public boolean isRgbRunning() { return rgbRunning && !stopped; }
+    public boolean isRgbFailed() { return rgbFailed; }
+    public boolean isReleased() { return stopped && !rgbHeld && !uploading; }
+
+    public synchronized void stop() {
+        if (stopped) return;
+        stopped = true;
+        rgb = null;
+        HttpsURLConnection current = connection;
+        if (current != null) current.disconnect();
+        if (cameraHandler != null && rgbHeld) cameraHandler.post(this::closeCamera);
+        uploader.execute(() -> {
+            try { Log.i(TAG, "STOP HTTP " + post("environment-stop", envelope(), true)); }
+            catch (Exception e) { Log.w(TAG,"STOP transport: " + e.getClass().getSimpleName()); }
+        });
+        uploader.shutdown();
+    }
+}

@@ -68,6 +68,8 @@ final class Relay {
         HttpsURLConnection conn = questPost("/api/vision/v1/quest/live", session);
         conn.setRequestProperty("X-Vision-Quest-Scope", session.scope.wire);
         conn.setRequestProperty("X-Vision-Quest-Profile", session.profile.wire);
+        if (session.allowsOperatorProfileControl())
+            conn.setRequestProperty("X-Vision-Quest-Profile-Control", "1");
         return conn;
     }
 

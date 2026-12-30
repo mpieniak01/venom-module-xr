@@ -22,6 +22,7 @@ final class VisionResult {
     final double center;
     final String diagnostics;
     final boolean observationCapable;
+    final QuestSession.Profile requestedProfile;
 
     static VisionResult fetch(HttpsURLConnection conn, JSONObject packet, QuestSession session, int sequence)
             throws IOException, JSONException {
@@ -75,6 +76,7 @@ final class VisionResult {
     private VisionResult(JSONObject json, JSONObject packet, QuestSession session, double skewMs)
             throws JSONException, IOException {
         int size = session.profile.size;
+        requestedProfile = session.requestedOperatorProfile(json.optString("quest_requested_profile"));
         String url = json.getJSONObject("images").getString("rgb");
         if (!url.startsWith("data:image/jpeg;base64,")) throw new ProtocolError("Invalid preview");
         byte[] bytes;

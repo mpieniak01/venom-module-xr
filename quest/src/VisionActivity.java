@@ -132,6 +132,21 @@ public final class VisionActivity extends Activity {
         });
     }
 
+    void switchProfile(QuestCameras source, QuestSession.Profile profile) {
+        runOnUiThread(() -> {
+            if (source != cameras || !resumed || !profile.stereo ||
+                audience.getSelectedItemPosition() != QuestSession.Scope.OPERATOR.ordinal() ||
+                !QuestSession.Profile.values()[quality.getSelectedItemPosition()].stereo) return;
+            clearImage(getString(R.string.checking_server));
+            source.close(() -> runOnUiThread(() -> {
+                if (source != cameras || !resumed) return;
+                cameras = null;
+                quality.setSelection(profile.ordinal());
+                start();
+            }));
+        });
+    }
+
     void render(QuestCameras source, VisionResult result, int sequence, long time) {
         runOnUiThread(() -> {
             if (source != cameras || !resumed) return;

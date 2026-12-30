@@ -328,7 +328,13 @@ final class QuestCameras {
             observationCapable = result.observationCapable;
             session.recovered();
             long elapsed = SystemClock.elapsedRealtime() - start;
-            if (!closed && elapsed < 1800) screen.render(this,result,n,elapsed);
+            if (!closed) {
+                // The verified control response has its own server-side lifetime.
+                // An expired local preview must not suppress a requested downgrade.
+                if (result.requestedProfile != null && result.requestedProfile != session.profile)
+                    screen.switchProfile(this, result.requestedProfile);
+                else if (elapsed < 1800) screen.render(this,result,n,elapsed);
+            }
         } catch (VisionResult.HttpError e) {
             if (transientHttp(e.code)) retry();
             else if (e.code == 404 || e.code == 405) fail(R.string.capability);
@@ -384,6 +390,10 @@ final class QuestCameras {
     }
 
     void close() {
+        close(null);
+    }
+
+    void close(Runnable afterClose) {
         boolean revoke;
         synchronized (this) {
             if (closed) return;
@@ -400,6 +410,7 @@ final class QuestCameras {
             HttpsURLConnection active = connection;
             if (active != null) active.disconnect();
             thread.quitSafely();
+            if (afterClose != null) afterClose.run();
         });
         if (revoke) new Thread(() -> revoke(session), "QuestCameraStop").start();
     }

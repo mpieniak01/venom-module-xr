@@ -43,6 +43,8 @@ public final class QuestSessionTest {
                 QuestSession session = new QuestSession(scope, profile);
                 check(!session.ready());
                 check(session.bodyLimit() == 0);
+                check(!session.allowsOperatorProfileControl());
+                check(session.requestedOperatorProfile("stereo_1280") == null);
                 check((session.viewKey != null) == (scope == QuestSession.Scope.PRIVATE));
                 check(session.viewKey == null || session.viewKey.matches("[a-f0-9]{32}"));
                 check(!session.id.equals(new QuestSession(scope, profile).id));
@@ -58,6 +60,12 @@ public final class QuestSessionTest {
                 check(session.bodyLimit() == QuestSession.MAX_BODY_BYTES);
                 check(session.negotiate(1, SCOPES, PROFILES, 2048));
                 check(session.bodyLimit() == 2048);
+                boolean operatorStereo = scope == QuestSession.Scope.OPERATOR && profile.stereo;
+                check(session.allowsOperatorProfileControl() == operatorStereo);
+                check(session.requestedOperatorProfile("stereo_640") == (operatorStereo ? QuestSession.Profile.STEREO_640 : null));
+                check(session.requestedOperatorProfile("stereo_1280") == (operatorStereo ? QuestSession.Profile.STEREO_1280 : null));
+                check(session.requestedOperatorProfile("rgb_1280") == null);
+                check(session.requestedOperatorProfile("unknown") == null);
                 check(session.retryDelay(100) == 500);
                 check(!session.ready() && session.bodyLimit() == 0);
                 check(session.retryDelay(600) == 1000);
@@ -74,6 +82,8 @@ public final class QuestSessionTest {
                 check(session.retryDelay(40_001) == 500);
                 session.close();
                 check(!session.ready());
+                check(!session.allowsOperatorProfileControl());
+                check(session.requestedOperatorProfile("stereo_1280") == null);
                 check(!session.negotiate(1, SCOPES, PROFILES, 2048));
                 check(session.retryDelay(40_002) < 0);
             }
