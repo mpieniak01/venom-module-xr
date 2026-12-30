@@ -17,6 +17,12 @@ final class CatalogLabel {
         return (String) name;
     }
 
+    static String semanticName(Object translated, String raw) {
+        if (!(translated instanceof String) || ((String) translated).trim().isEmpty()
+                || ((String) translated).length() > 200) return raw;
+        return (String) translated;
+    }
+
     static String sha256(byte[] bytes) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);

@@ -37,3 +37,9 @@ export function safePresentation(result: VisionResult | null, allowConfirmed: bo
   return {...result, objects:result.objects.map(object => exact && catalogObject(object) ? object :
     {...object, association_status:undefined, catalog_object_id:undefined, object_display_name:undefined, catalog_revision:undefined})};
 }
+
+export function semanticObjectName(object: VisionObject, language: string) {
+  const fields = object as VisionObject & { category_labels?: Partial<Record<string, string>> };
+  const label = fields.category_labels?.[language.slice(0, 2).toLowerCase()];
+  return catalogObject(object)?.name ?? (typeof label === "string" && label.trim() ? label : object.label);
+}

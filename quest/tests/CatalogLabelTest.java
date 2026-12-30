@@ -20,6 +20,9 @@ public final class CatalogLabelTest {
         equal(null, CatalogLabel.confirmedName("confirmed", "lamp_1", "Desk lamp", 1.25));
         equal(null, CatalogLabel.confirmedName("confirmed", "lamp_1", "Desk lamp", Double.NaN));
         equal(null, CatalogLabel.confirmedName("confirmed", "lamp_1", "Desk lamp", "4"));
+        equal("Lodówka", CatalogLabel.semanticName("Lodówka", "refrigerator"));
+        equal("refrigerator", CatalogLabel.semanticName(null, "refrigerator"));
+        equal("refrigerator", CatalogLabel.semanticName(" ", "refrigerator"));
         equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
             CatalogLabel.sha256("abc".getBytes(UTF_8)));
     }
