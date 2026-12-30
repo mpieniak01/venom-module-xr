@@ -43,19 +43,23 @@ układzie skanera. Lokalny CSV z pozycjami służy do diagnostyki.
 
 ## Quest cameras with Camera2
 
-To add the headset to the camera grid, choose **Share with Vision** while the cameras are running and enter the private code on the Vision page. Stop sharing or leave the camera window to end updates. The last view expires after a few seconds.
+In Venom XR 1.3 select **Vision · Quest cameras**, grant camera permission if requested, choose a camera profile and audience, then select **Start cameras**. Opening this view alone keeps the cameras off. The default **Only here · analysis on Venom** displays the result on the headset. Choose **Private access code** to view the same active session in Vision with a new code, or **Share with the Venom operator** to make its preview available to the authenticated operator on the LAN.
 
-In Venom XR 1.2 select **Vision · Quest cameras** and allow the headset camera permission. Use a textured, well-lit scene. The native window shows the rectified left image, detected objects, confidence, processing round-trip time and a center dot. Distances appear only for valid stereo depth. An empty distance means insufficient evidence at that location. Treat values as estimates. Select **Stop cameras** or **Back** to close both streams. Pausing the window also stops capture. Use **Start cameras** to resume.
+Select stereo (640 × 640 or 1280 × 1280 per eye) for two-camera analysis with depth when valid, or RGB (640 × 640 or 1280 × 1280) for a single left-camera view without distances. Full resolution is available for stationary-camera testing. Use a well-lit, textured scene. The native window shows detected objects, confidence, processing round-trip time and a center dot. Treat stereo distances as estimates.
 
-The app selects two passthrough cameras by their Meta source and position metadata. The Quest 3 profile requires 1280 × 1280 input and factory Camera2 poses relative to the gyroscope. It samples the entire field at 640 × 640 and sends at most one pair at a time over HTTPS to the configured Venom host. It prefers timestamps within 5 ms. If the first candidate is 5–15 ms apart, it looks for a better match for 150 ms, then accepts a fresh pair up to 15 ms apart for RGB preview. Larger offsets are always discarded. The VenomVision log includes the timestamp gap (`skew_ms`) and the likely `reason` whenever center depth is missing. The server independently checks geometry and synchronization before assigning distance. The app keeps images in memory only. It never uses the robot service, a browser session or automation credentials for this mode. The Vision server needs the Camera2 packet contract. HTTP 422 may indicate an older server.
+**Stop cameras**, **Back**, pausing the activity or switching off the screen ends the session and requests server-side revocation. A fresh explicit Start is required on return, and changing the audience or profile requires stopping first. The last view expires after a few seconds. A brief network interruption in an active foreground session can recover automatically within 20 seconds, with fresh frames only. The app checks server capabilities before opening the cameras and uses the versioned Quest endpoint. A server without this contract is reported as incompatible.
+
+The Quest 3 profile selects passthrough cameras by their Meta source and position metadata, uses native 1280 × 1280 input, and keeps factory Camera2 poses for stereo. At most one frame or pair is sent at a time over HTTPS. Stereo prefers timestamp gaps within 5 ms, waits up to 150 ms for a better match when the gap is 5–15 ms, and then accepts fresh pairs up to 15 ms for preview only. Greater gaps are discarded. The server independently validates geometry and timing before assigning depth. Camera images stay in memory.
 
 ### Kamery gogli
 
-Aby dodać gogle do siatki kamer, przy działających kamerach wybierz **Udostępnij w Vision** i wpisz prywatny kod w zakładce Vision. Zakończenie udostępniania lub wyjście z okna kamer zatrzymuje aktualizacje. Ostatni obraz wygasa po kilku sekundach.
+W Venom XR 1.3 wybierz **Vision · kamery Questa**, udziel zgody na dostęp do kamer, jeśli aplikacja o nią poprosi, wybierz profil i odbiorcę, a potem **Włącz kamery**. Otwarcie samego widoku pozostawia kamery wyłączone. Domyślna opcja **Tylko tutaj · analiza w Venomie** pokazuje wynik na goglach. Wybierz kod dostępu prywatnego, aby oglądać tę samą aktywną sesję w Vision z nowym kodem, albo udostępnienie operatorowi Venoma, aby podgląd był dostępny dla uwierzytelnionego operatora w sieci lokalnej.
 
-W Venom XR 1.2 wybierz **Vision · kamery Questa** i zezwól na dostęp do kamer. Skieruj wzrok na dobrze oświetlone przedmioty o widocznej fakturze. Okno pokazuje skorygowany obraz lewej kamery, wykryte obiekty, pewność rozpoznania, czas analizy z przesłaniem obrazu i punkt na środku kadru. Odległość w metrach jest przybliżona. Brak wyniku oznacza, że w danym miejscu nie ma wiarygodnego pomiaru stereo. Wybierz **Zatrzymaj kamery** lub **Wróć**. Przejście w tło również wyłącza obie kamery. Po powrocie wybierz **Włącz kamery**.
+Wybierz stereo (640 × 640 lub 1280 × 1280 na oko), aby uzyskać analizę z dwóch kamer i wiarygodną głębię, lub RGB (640 × 640 lub 1280 × 1280), by korzystać z jednej lewej kamery bez pomiarów odległości. Pełna rozdzielczość jest dostępna do testów kamery stacjonarnej. Okno pokazuje obiekty, pewność rozpoznania, czas analizy z przesłaniem obrazu i punkt na środku kadru. Odległości stereo są przybliżone.
 
-Obrazy z obu kamer trafiają przez HTTPS do lokalnego Venoma z włączonym modułem Vision. Aplikacja przetwarza je w pamięci i wybiera pary z różnicą czasu do 5 ms. Gdy różnica przekracza 5 ms i nie przekracza 15 ms, przez 150 ms szuka lepiej zsynchronizowanej pary. Później dopuszcza świeżą parę do 15 ms do samego podglądu RGB. Zawsze odrzuca większe różnice. Przy braku odległości w środku kadru dziennik VenomVision podaje różnicę czasu (`skew_ms`) i prawdopodobną przyczynę (`reason`). W tym trybie nie uruchamia przeglądarki, połączenia z robotem ani automatyzacji. Przy błędzie HTTP 422 sprawdź wersję serwera i obsługę metadanych Camera2.
+**Zatrzymaj kamery**, **Wróć**, przejście w tło lub wyłączenie ekranu kończy sesję i zleca jej unieważnienie na serwerze. Po powrocie trzeba jawnie włączyć kamery. Przed zmianą odbiorcy lub profilu trzeba zatrzymać poprzednią sesję. Ostatni podgląd wygasa po kilku sekundach. Krótką przerwę w sieci aktywna sesja na pierwszym planie może automatycznie nadrobić w ciągu 20 sekund, wysyłając świeże klatki. Aplikacja sprawdza możliwości serwera przed otwarciem kamer i korzysta z wersjonowanej ścieżki Quest. Zgłasza niezgodność, gdy serwer nie obsługuje tego kontraktu.
+
+Profil Questa 3 wybiera kamery na podstawie metadanych Meta, korzysta z natywnego obrazu 1280 × 1280 i zachowuje fabryczną geometrię Camera2 dla stereo. Przez HTTPS trafia najwyżej jedna klatka lub para w danej chwili. Stereo preferuje różnicę znaczników czasu do 5 ms, a przy różnicy 5–15 ms przez 150 ms szuka lepiej zsynchronizowanej pary. Później dopuszcza świeżą parę do 15 ms do samego podglądu. Większe różnice są odrzucane. Serwer niezależnie weryfikuje geometrię i synchronizację przed przypisaniem głębi. Obrazy kamer pozostają w pamięci.
 
 ## Local room scene export
 
@@ -103,9 +107,10 @@ node tests/web/quest-modes.mjs
 node --test tests/web/quest-wifi.test.mjs
 ../../.venv/bin/python -m pytest -q tests/test_quest_usb_restore.py
 mkdir -p build/quest/tests
-java -m jdk.compiler/com.sun.tools.javac.Main -d build/quest/tests quest/src/Relay.java quest/src/Stereo.java quest/src/CatalogLabel.java quest/src/ScanTransfer.java quest/tests/*.java
+java -m jdk.compiler/com.sun.tools.javac.Main -d build/quest/tests quest/src/Relay.java quest/src/QuestSession.java quest/src/Stereo.java quest/src/CatalogLabel.java quest/src/ScanTransfer.java quest/tests/*.java
 java -cp build/quest/tests pl.venom.xr.RelayTest
 java -cp build/quest/tests pl.venom.xr.StereoTest
+java -cp build/quest/tests pl.venom.xr.QuestSessionTest
 java -cp build/quest/tests pl.venom.xr.CatalogLabelTest
 java -cp build/quest/tests pl.venom.xr.ScanTransferTest
 ```

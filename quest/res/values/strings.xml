@@ -1,7 +1,7 @@
 <resources>
     <string name="robots">Robot controls</string>
     <string name="vision">Vision · Quest cameras</string>
-    <string name="hint">Vision sends paired frames to your Venom over Wi-Fi.</string>
+    <string name="hint">Vision sends camera frames to your Venom over Wi-Fi only after you start a session.</string>
     <string name="retry">Retry</string>
     <string name="open">Reopen Venom XR.</string>
     <string name="connecting">Connecting over Wi-Fi…</string>
@@ -11,7 +11,7 @@
     <string name="permission">Allow headset cameras in Venom XR settings.</string>
     <string name="unavailable">Calibrated Quest cameras unavailable.</string>
     <string name="sync">No synchronized frames.</string>
-    <string name="starting">Starting both cameras…</string>
+    <string name="starting">Starting selected cameras…</string>
     <string name="stopped">Cameras off</string>
     <string name="stop">Stop cameras</string>
     <string name="restart">Start cameras</string>
@@ -20,7 +20,7 @@
     <string name="stale">Waiting for results…</string>
     <string name="center">Center %1$.2f m</string>
     <string name="missing">Distance unavailable</string>
-    <string name="stats">Pair %1$d · %2$d ms · %3$s</string>
+    <string name="stats">Frame %1$d · %2$d ms · %3$s</string>
     <string name="share">Share with Vision</string>
     <string name="unshare">Stop sharing</string>
     <string name="scan_open">Room scanner</string>
@@ -36,4 +36,18 @@
     <string name="scan_received">Vision received %1$s / %2$s. Review and finish on the PC.</string>
     <string name="scan_failed">Transfer failed. Check the pairing, Wi-Fi and scan status. You can retry.</string>
     <string name="scan_menu">Venom XR menu</string>
+    <string name="audience">Who can see the image?</string>
+    <string name="scope_local">Only here · analysis on Venom</string>
+    <string name="scope_private">Private access code</string>
+    <string name="scope_operator">Share with the Venom operator</string>
+    <string name="profile">Camera profile</string>
+    <string name="stereo_640">Stereo · 640 × 640 per eye</string>
+    <string name="stereo_1280">Stereo · 1280 × 1280 per eye</string>
+    <string name="rgb_640">RGB · 640 × 640</string>
+    <string name="rgb_1280">RGB · 1280 × 1280</string>
+    <string name="private_code">Private code: %1$s</string>
+    <string name="checking_server">Checking supported profiles and sharing…</string>
+    <string name="capability">This Venom server does not support the selected camera session. Update Vision and try again.</string>
+    <string name="retrying_network">Connection interrupted · retrying this session…</string>
+    <string name="permission_ready">Camera permission granted. Select Start cameras.</string>
 </resources>

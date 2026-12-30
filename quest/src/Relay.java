@@ -44,14 +44,35 @@ final class Relay {
         return conn;
     }
 
-    static HttpsURLConnection vision() throws IOException {
-        HttpsURLConnection conn = connect("/api/vision/v1/live");
+    static HttpsURLConnection questCapabilities() throws IOException {
+        HttpsURLConnection conn = connect("/api/vision/v1/quest/capabilities");
+        conn.setRequestMethod("GET");
+        conn.setRequestProperty("Accept", "application/json");
+        return conn;
+    }
+
+    private static HttpsURLConnection questPost(String path, QuestSession session) throws IOException {
+        HttpsURLConnection conn = connect(path);
         conn.setRequestMethod("POST");
         conn.setDoOutput(true);
         conn.setRequestProperty("Content-Type", "application/json");
         conn.setRequestProperty("Origin", Site.ORIGIN);
         conn.setRequestProperty("Sec-Fetch-Site", "same-origin");
+        if (session.viewKey != null) conn.setRequestProperty("X-Vision-View", session.viewKey);
         return conn;
+    }
+
+    static HttpsURLConnection questVision(QuestSession session) throws IOException {
+        if (!session.ready()) throw new IOException("Quest capability required");
+        // Never send scoped packets to the legacy route, even after a server rollback.
+        HttpsURLConnection conn = questPost("/api/vision/v1/quest/live", session);
+        conn.setRequestProperty("X-Vision-Quest-Scope", session.scope.wire);
+        conn.setRequestProperty("X-Vision-Quest-Profile", session.profile.wire);
+        return conn;
+    }
+
+    static HttpsURLConnection questStop(QuestSession session) throws IOException {
+        return questPost("/api/vision/v1/quest/stop", session);
     }
 
     static HttpsURLConnection scan(String method, String path) throws IOException {

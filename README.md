@@ -4,7 +4,7 @@ Requires a Venom host with module ABI 1.12.0 (introduced by the Vision integrati
 
 [Wersja polska](README_PL.md)
 
-**[Start Venom XR from the Quest library](docs/quest.md)** over Wi-Fi. Open **Library → Unknown sources → Venom XR** and choose **Robot controls** for Rider-Pi or Loona in Quest Browser, or **Vision · Quest cameras** for native stereo analysis without a robot. Keep Venom running on the PC.
+**[Start Venom XR from the Quest library](docs/quest.md)** over Wi-Fi. Open **Library → Unknown sources → Venom XR** and choose **Robot controls** for Rider-Pi or Loona in Quest Browser, or **Vision · Quest cameras** to explicitly start native RGB or stereo analysis without a robot. Keep Venom running on the PC.
 
 Venom XR brings Meta Quest 3, Touch controllers and a desktop WebXR emulator into [Venom](https://github.com/mpieniak01/Venom). Use the same [XR panel](http://localhost:3300/xr) for a virtual training course, camera diagnostics and physical control of Rider-Pi and Loona.
 

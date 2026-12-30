@@ -50,6 +50,17 @@ public final class StereoTest {
         ByteBuffer planar = ByteBuffer.wrap(new byte[]{10,11,12,13,0,20,21,22,23});
         Stereo.plane(planar,5,1,1,4,2,raw);
         check(Arrays.equals(raw,new byte[]{2,4,6,8,22,24,26,28,2,10,6,12}));
+        byte[] full = new byte[24];
+        ByteBuffer fullY = ByteBuffer.allocate(24);
+        for (int i=0; i<24; i++) fullY.put(i,(byte)i);
+        fullY.position(1);
+        Stereo.plane(fullY,6,1,0,4,4,1,full);
+        ByteBuffer fullUv = ByteBuffer.wrap(new byte[]{1,2,3,4,0,5,6,7,8});
+        Stereo.plane(fullUv,5,2,1,4,4,1,full);
+        fullUv.position(1);
+        Stereo.plane(fullUv,5,2,2,4,4,1,full);
+        check(Arrays.equals(full,new byte[]{1,2,3,4,7,8,9,10,13,14,15,16,19,20,21,22,
+            2,1,4,3,6,5,8,7}));
         System.out.println("Stereo time and planar/interleaved chroma checks passed");
     }
 }

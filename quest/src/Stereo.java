@@ -40,14 +40,20 @@ final class Stereo {
      */
     static void plane(ByteBuffer src, int rowStride, int pixelStride, int plane,
                       int width, int height, byte[] result) {
+        plane(src, rowStride, pixelStride, plane, width, height, 2, result);
+    }
+
+    static void plane(ByteBuffer src, int rowStride, int pixelStride, int plane,
+                      int width, int height, int reduction, byte[] result) {
+        if (reduction != 1 && reduction != 2) throw new IllegalArgumentException("Invalid reduction");
         int base = src.position();
         int step = plane == 0 ? 1 : 2;
         int offset = plane == 0 ? 0 : width * height + 2 - plane;
         for (int y = 0; y < height / step; y++) {
-            int from = base + 2 * y * rowStride;
+            int from = base + reduction * y * rowStride;
             int to = offset + y * width;
             for (int x = 0; x < width / step; x++) {
-                result[to + x * step] = src.get(from + 2 * x * pixelStride);
+                result[to + x * step] = src.get(from + reduction * x * pixelStride);
             }
         }
     }
