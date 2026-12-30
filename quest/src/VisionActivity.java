@@ -19,7 +19,7 @@ public final class VisionActivity extends Activity {
     private Spinner audience, quality;
     private TextView code, status;
     private QuestCameras cameras;
-    private boolean resumed, requested;
+    private boolean resumed, requested, closing;
     private final Runnable expire = () -> clearImage(getString(R.string.stale));
     private final BroadcastReceiver sleep = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -99,7 +99,7 @@ public final class VisionActivity extends Activity {
     }
 
     private void start() {
-        if (!resumed || requested || cameras != null) return;
+        if (!resumed || requested || closing || cameras != null) return;
         if (checkSelfPermission(PERMISSION) != PackageManager.PERMISSION_GRANTED) {
             requested = true;
             requestPermissions(new String[]{PERMISSION},1);
@@ -187,7 +187,14 @@ public final class VisionActivity extends Activity {
     private void stop(String why) {
         QuestCameras previous = cameras;
         cameras = null;
-        if (previous != null) previous.close();
+        if (previous != null) {
+            closing = true;
+            toggle.setEnabled(false);
+            previous.close(() -> runOnUiThread(() -> {
+                closing = false;
+                toggle.setEnabled(true);
+            }));
+        }
         audience.setEnabled(true);
         quality.setEnabled(true);
         code.setText("");

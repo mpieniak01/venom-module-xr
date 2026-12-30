@@ -172,8 +172,9 @@ explicitly null with kind unknown. Depth geometry records the separate Unity
 GPU sampling request time. Every observation carries a session,
 sequence, and tracking epoch. Only the latest RGB record and one completed
 depth readback are held in memory; the server receives only a single
-observation at a time. STOP cancels any in-flight observation and sends an
-explicit stop request. No RGB or depth buffers are written to disk.
+observation at a time. STOP attempts to disconnect any in-flight transfer and send an
+explicit stop request. An accepted observation cannot be recalled; remote
+freshness expires if the stop cannot be delivered. No RGB or depth buffers are written to disk.
 
 Depth values are expressed in SDK axial-Z metres, with rows ordered top-first.
 The sampled Meta view-projection matrix is decomposed into the depth camera's

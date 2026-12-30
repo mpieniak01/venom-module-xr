@@ -24,6 +24,10 @@ final class QuestCameras {
     private static final String TAG = "VenomVision";
     private final CameraManager manager;
     private final CameraDevice[] cameras = new CameraDevice[2];
+    private final boolean[] awaitingClose = new boolean[2];
+    private boolean closeCleanupDone;
+    private final List<Runnable> closeCallbacks = new ArrayList<>();
+    private boolean released;
     private final ImageReader[] readers = new ImageReader[2];
     private final Stereo.PairSelector pairs = new Stereo.PairSelector();
     private final Image[] frames = new Image[2];
@@ -168,19 +172,29 @@ final class QuestCameras {
     private void open(String id, int eye) throws CameraAccessException {
         ImageReader reader = readers[eye] = ImageReader.newInstance(1280,1280,ImageFormat.YUV_420_888,4);
         reader.setOnImageAvailableListener(r -> sample(r, eye), handler);
-        manager.openCamera(id, new CameraDevice.StateCallback() {
-            public void onDisconnected(CameraDevice c) { c.close(); fail(R.string.unavailable); }
-            public void onError(CameraDevice c, int code) {
-                Log.w(TAG, "Camera error " + code);
-                onDisconnected(c);
-            }
-            public void onOpened(CameraDevice c) {
-                if (closed) { c.close(); return; }
-                cameras[eye] = c;
-                try { configure(c,reader.getSurface()); }
-                catch (Exception e) { fail(R.string.unavailable); }
-            }
-        }, handler);
+        awaitingClose[eye] = true;
+        try {
+            manager.openCamera(id, new CameraDevice.StateCallback() {
+                public void onDisconnected(CameraDevice c) { c.close(); fail(R.string.unavailable); }
+                public void onError(CameraDevice c, int code) {
+                    Log.w(TAG, "Camera error " + code);
+                    onDisconnected(c);
+                }
+                public void onOpened(CameraDevice c) {
+                    if (closed) { c.close(); return; }
+                    cameras[eye] = c;
+                    try { configure(c,reader.getSurface()); }
+                    catch (Exception e) { fail(R.string.unavailable); }
+                }
+                public void onClosed(CameraDevice c) {
+                    awaitingClose[eye] = false;
+                    finishCloseIfReady();
+                }
+            }, handler);
+        } catch (CameraAccessException | RuntimeException e) {
+            awaitingClose[eye] = false;
+            throw e;
+        }
     }
 
     private void configure(CameraDevice device, Surface target) throws CameraAccessException {
@@ -396,6 +410,11 @@ final class QuestCameras {
     void close(Runnable afterClose) {
         boolean revoke;
         synchronized (this) {
+            if (released) {
+                if (afterClose != null) afterClose.run();
+                return;
+            }
+            if (afterClose != null) closeCallbacks.add(afterClose);
             if (closed) return;
             closed = true;
             session.close();
@@ -409,10 +428,23 @@ final class QuestCameras {
             uploader.shutdownNow();
             HttpsURLConnection active = connection;
             if (active != null) active.disconnect();
-            thread.quitSafely();
-            if (afterClose != null) afterClose.run();
+            closeCleanupDone = true;
+            finishCloseIfReady();
         });
         if (revoke) new Thread(() -> revoke(session), "QuestCameraStop").start();
+    }
+
+    private void finishCloseIfReady() {
+        if (!closeCleanupDone || awaitingClose[0] || awaitingClose[1]) return;
+        closeCleanupDone = false;
+        List<Runnable> callbacks;
+        synchronized (this) {
+            released = true;
+            callbacks = new ArrayList<>(closeCallbacks);
+            closeCallbacks.clear();
+        }
+        thread.quitSafely();
+        for (Runnable callback : callbacks) callback.run();
     }
 
     private static void revoke(QuestSession session) {

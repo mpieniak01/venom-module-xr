@@ -16,7 +16,7 @@ foreach ($name in @("Assets", "Packages", "ProjectSettings")) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $stage -Recurse -Force
 }
 if ($VenomOrigin -or $VenomCa) {
-    if (!$VenomOrigin -or !$VenomCa -or $VenomOrigin -notmatch '^https://(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2[0-9]|3[01]))\.\d{1,3}\.\d{1,3}:3443$') {
+    if (!$VenomOrigin -or !$VenomCa -or $VenomOrigin -cnotmatch '^https://(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2[0-9]|3[01]))\.\d{1,3}\.\d{1,3}:3443$') {
         throw 'Pass both the local HTTPS Venom origin (port 3443) and its public CA.'
     }
     $bridge = Join-Path $stage 'Assets/AndroidBridge'
