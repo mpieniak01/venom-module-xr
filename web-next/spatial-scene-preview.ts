@@ -1,12 +1,11 @@
 import * as THREE from "three";
 import type { SceneLayer } from "./spatial-capture";
-import * as hostVision from "@/lib/optional-modules/vision-stream";
 
 type VisionTaxonomy = {
   categories: { category_id: string; labels: Partial<Record<string, string>> }[];
   mappings: { provider: string; profile: string; raw_label: string; category_id: string }[];
 };
-const taxonomyApi = hostVision as typeof hostVision & {
+type TaxonomyApi = {
   getVisionTaxonomy?: () => Promise<VisionTaxonomy>;
   visionSemanticName?: (value: VisionTaxonomy, provider: string, profile: string, label: string, language: string) => string;
 };
@@ -94,10 +93,16 @@ export class ScenePreview {
   private readonly heading = new THREE.ArrowHelper(new THREE.Vector3(0, 0, -1), new THREE.Vector3(), 0.28, 0x61f1cf, 0.06, 0.04);
   private labels = true;
   private taxonomy?: VisionTaxonomy;
+  private taxonomyApi?: TaxonomyApi;
   constructor(scene: THREE.Scene) {
     scene.add(this.group, this.ray, this.heading);
     this.ray.visible = this.heading.visible = false;
-    void taxonomyApi.getVisionTaxonomy?.().then(value => { this.taxonomy = value; }).catch(() => {});
+    if (typeof document !== "undefined") {
+      void import("@/lib/optional-modules/vision-stream").then(async module => {
+        this.taxonomyApi = module as TaxonomyApi;
+        this.taxonomy = await this.taxonomyApi.getVisionTaxonomy?.();
+      }).catch(() => {});
+    }
   }
   setLabels(value: boolean) {
     this.labels = value;
@@ -126,7 +131,7 @@ export class ScenePreview {
       }
       updateGeometry(entry.object, layer, layer.triangles);
       if (layer.kind === "polygon") updateGeometry(entry.pick, layer, polygonTriangles(layer.vertices));
-      const label = layer.semantic && this.taxonomy ? (taxonomyApi.visionSemanticName?.(this.taxonomy, "quest", "webxr-scene", layer.semantic, document.documentElement.lang) ?? layer.semantic) : layer.semantic;
+      const label = layer.semantic && this.taxonomy ? (this.taxonomyApi?.visionSemanticName?.(this.taxonomy, "quest", "webxr-scene", layer.semantic, document.documentElement.lang) ?? layer.semantic) : layer.semantic;
       if (entry.semantic !== label) {
         this.removeLabel(entry);
         entry.semantic = label;
