@@ -1,0 +1,46 @@
+package pl.venom.xr.scan;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import java.io.*;
+
+/** Private provider with temporary read-only grants for a single saved snapshot. */
+public final class ScanMapProvider extends ContentProvider {
+    @Override public boolean onCreate() { return true; }
+
+    private static boolean valid(Uri uri) {
+        return uri != null && "content".equals(uri.getScheme())
+            && "pl.venom.xr.scan.maps".equals(uri.getAuthority())
+            && uri.getEncodedPath() != null
+            && uri.getEncodedPath().matches("/quest-[a-f0-9]{32}\\.json")
+            && uri.getEncodedQuery() == null && uri.getEncodedFragment() == null;
+    }
+
+    @Override public String getType(Uri uri) { return valid(uri) ? "application/json" : null; }
+
+    @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        if (!"r".equals(mode) || !valid(uri)) throw new FileNotFoundException("Map unavailable");
+        File directory = getContext().getExternalFilesDir(null);
+        if (directory == null) throw new FileNotFoundException("Map unavailable");
+        try {
+            File root = directory.getCanonicalFile();
+            File file = new File(root, uri.getLastPathSegment());
+            if (!file.equals(file.getCanonicalFile()) || !file.isFile()
+                    || file.length() <= 0 || file.length() > 32L * 1024 * 1024)
+                throw new FileNotFoundException("Map unavailable");
+            return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
+        } catch (IOException error) { throw new FileNotFoundException("Map unavailable"); }
+    }
+
+    @Override public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
+        throw new UnsupportedOperationException();
+    }
+    @Override public Uri insert(Uri uri, ContentValues values) { throw new UnsupportedOperationException(); }
+    @Override public int delete(Uri uri, String selection, String[] args) { throw new UnsupportedOperationException(); }
+    @Override public int update(Uri uri, ContentValues values, String selection, String[] args) {
+        throw new UnsupportedOperationException();
+    }
+}

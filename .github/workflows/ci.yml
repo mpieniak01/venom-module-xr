@@ -51,10 +51,11 @@ jobs:
       - name: Verify the headset loopback relay offline
         run: |
           mkdir -p build/quest/tests
-          javac -d build/quest/tests quest/src/Relay.java quest/src/Stereo.java quest/src/CatalogLabel.java quest/tests/RelayTest.java quest/tests/StereoTest.java quest/tests/CatalogLabelTest.java
+          javac -d build/quest/tests quest/src/Relay.java quest/src/Stereo.java quest/src/CatalogLabel.java quest/src/ScanTransfer.java quest/tests/ScanTransferTest.java quest/tests/RelayTest.java quest/tests/StereoTest.java quest/tests/CatalogLabelTest.java
           java -cp build/quest/tests pl.venom.xr.RelayTest
           java -cp build/quest/tests pl.venom.xr.StereoTest
           java -cp build/quest/tests pl.venom.xr.CatalogLabelTest
+          java -cp build/quest/tests pl.venom.xr.ScanTransferTest
       - run: node_modules/.bin/tsc -p tsconfig.json
       - run: node --experimental-strip-types --test tests/web/*.test.*
       - run: node_modules/.bin/playwright install --with-deps chromium --only-shell

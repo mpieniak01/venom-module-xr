@@ -23,4 +23,17 @@
     <string name="stats">Paar %1$d · %2$d ms · %3$s</string>
     <string name="share">In Vision teilen</string>
     <string name="unshare">Freigabe beenden</string>
+    <string name="scan_open">Raumscanner</string>
+    <string name="scan_missing">Nativer Quest-Scanner nicht verfügbar.</string>
+    <string name="scan_pair">Erstelle am PC in Vision einen Quest-Geometriescan. Gib Sitzung und Transfer-Token ein.</string>
+    <string name="scan_session">Scan-Sitzungs-ID</string>
+    <string name="scan_token">Quest-Transfer-Token</string>
+    <string name="scan_send">Gespeicherte Karte senden</string>
+    <string name="scan_invalid">Karte nicht verfügbar. Kehre zum Scanner zurück.</string>
+    <string name="scan_pair_invalid">Gib eine gültige Sitzung und einen Quest-Transfer-Token ein.</string>
+    <string name="scan_sending">Karte wird gesendet…</string>
+    <string name="scan_progress">%1$d / %2$d Byte gesendet</string>
+    <string name="scan_received">Vision hat %1$s / %2$s empfangen. Am PC prüfen und abschließen.</string>
+    <string name="scan_failed">Transfer fehlgeschlagen. Prüfe Kopplung, WLAN und Scanstatus. Erneut versuchen.</string>
+    <string name="scan_menu">Venom XR-Menü</string>
 </resources>

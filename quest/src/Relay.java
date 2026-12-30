@@ -54,6 +54,16 @@ final class Relay {
         return conn;
     }
 
+    static HttpsURLConnection scan(String method, String path) throws IOException {
+        if (!scanTransfer(method, path)) throw new IOException("Scanner route denied");
+        HttpsURLConnection conn = connect(path);
+        conn.setRequestMethod(method);
+        conn.setRequestProperty("Accept", "application/json");
+        conn.setRequestProperty("Origin", Site.ORIGIN);
+        conn.setRequestProperty("Sec-Fetch-Site", "same-origin");
+        return conn;
+    }
+
     static void probe() throws IOException {
         HttpsURLConnection conn = connect("/api/xr/v1/status");
         try {

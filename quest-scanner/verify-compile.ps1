@@ -13,9 +13,10 @@ $refs = @(Get-ChildItem "$UnityData/Managed/UnityEngine" -Filter '*.dll' |
 $refs += @(Get-ChildItem $SdkAssemblies -Filter '*.dll' |
     Where-Object Name -Match '^(Oculus\.VR|Unity\.XR\.|Unity\.Collections\.dll)' |
     ForEach-Object { "/reference:$($_.FullName)" })
+$refs += "/reference:$UnityData/PlaybackEngines/AndroidPlayer/UnityEditor.Android.Extensions.dll"
 $refs += "/reference:$UnityData/MonoBleedingEdge/lib/mono/4.5/Facades/netstandard.dll"
 $refs += @(Get-ChildItem "$UnityData/MonoBleedingEdge/lib/mono/4.5" -Filter '*.dll' |
-    Where-Object Name -Match '^(mscorlib|System|System.Core)\.dll$' |
+    Where-Object Name -Match '^(mscorlib|System|System.Core|System.Xml)\.dll$' |
     ForEach-Object { "/reference:$($_.FullName)" })
 $dotnet = Join-Path $UnityData "DotNetSdk/dotnet.exe"
 $csc = Join-Path $UnityData "DotNetSdk/sdk/8.0.318/Roslyn/bincore/csc.dll"
