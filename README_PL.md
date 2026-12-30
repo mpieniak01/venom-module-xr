@@ -2,7 +2,9 @@
 
 [English version](README.md)
 
-**[Uruchamianie z biblioteki Questa przez Wi-Fi](docs/quest.md#uruchamianie-na-queście)**. Wybierz **Biblioteka → Nieznane źródła → Venom XR**, a potem **Sterowanie robotami** dla Rider-Pi i Loony w WebXR lub **Vision · kamery Questa** do analizy stereo bez robota. Zostaw działającego Venoma na PC.
+**[Uruchamianie z biblioteki Questa przez Wi-Fi](docs/quest.md#uruchamianie-na-queście)**. Wybierz **Biblioteka → Nieznane źródła → Venom XR**, a potem **Sterowanie robotami** dla Rider-Pi i Loony w WebXR lub **Vision · kamery Questa** do jawnego uruchomienia analizy RGB lub stereo bez robota. Zostaw działającego Venoma na PC.
+
+Do obserwacji otoczenia służy osobna aplikacja natywna OpenXR [Venom Quest Scan](quest-scanner/README.md). Jej eksperymentalny strumień RGB, Environment Depth i pozy można udostępnić lokalnie po jawnej zgodzie oraz sterować nim z Vision lub Smart Life. Niezależny podgląd głębi działa obok aplikacji Camera2 RGB/stereo. Metryczne odległości w obrazie RGB i praca bez operatora wymagają jeszcze kwalifikacji sprzętowej.
 
 Domyślny tryb **Robot fizyczny** pozwala otworzyć panel sterowania Rider-Pi lub Loony z obrazem na żywo. Samo otwarcie karty lub kamery nie wysyła poleceń jazdy. W osobnym oknie klawiatury USB sterowanie włącza spacja. [Instrukcja Rider-Pi](docs/rider-contract.md).
 

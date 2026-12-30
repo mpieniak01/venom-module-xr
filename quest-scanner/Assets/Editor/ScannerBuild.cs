@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Meta.XR;
+using Meta.XR.EnvironmentDepth;
+using Meta.XR.BuildingBlocks.AIBlocks;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -16,6 +18,7 @@ using UnityEngine.XR.OpenXR;
 using UnityEngine.XR.OpenXR.Features;
 using UnityEngine.XR.OpenXR.Features.Interactions;
 using UnityEngine.XR.OpenXR.Features.MetaQuestSupport;
+using UnityEngine.XR.OpenXR.Features.Meta;
 using Venom.QuestScanner;
 
 public static class ScannerBuild
@@ -45,6 +48,7 @@ public static class ScannerBuild
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel32;
         PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel34;
         PlayerSettings.Android.useCustomKeystore = false;
+        PlayerSettings.Android.forceInternetPermission = true;
         PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
         PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
         PlayerSettings.colorSpace = ColorSpace.Linear;
@@ -69,7 +73,9 @@ public static class ScannerBuild
         Enable<MetaQuestFeature>(settings);
         Enable<MetaXRFeature>(settings);
         Enable<OculusTouchControllerProfile>(settings);
-        Enable<DepthExtensionProbe>(settings);
+        Enable<ARSessionFeature>(settings);
+        Enable<AROcclusionFeature>(settings);
+        settings.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced;
         EditorUtility.SetDirty(settings);
 
         var config = OVRProjectConfig.CachedProjectConfig;
@@ -116,6 +122,16 @@ public static class ScannerBuild
         hud.characterSize = 0.010f;
         hud.color = Color.white;
         logic.Hud = hud;
+        var sensors = new GameObject("Environment sensors");
+        sensors.SetActive(false);
+        var depth = sensors.AddComponent<EnvironmentDepthManager>();
+        depth.CustomTrackingSpace = rig.trackingSpace;
+        depth.OcclusionShadersMode = OcclusionShadersMode.None;
+        var depthAccess = sensors.AddComponent<DepthTextureAccess>();
+        var observation = scanner.AddComponent<EnvironmentObservation>();
+        observation.DepthObject = sensors;
+        observation.DepthAccess = depthAccess;
+        logic.Observation = observation;
         var material = new Material(Shader.Find("Sprites/Default")) { color = Color.cyan };
         var materialPath = Generated + "/Overlay.mat";
         if (AssetDatabase.LoadAssetAtPath<Material>(materialPath) != null)

@@ -1,0 +1,122 @@
+package pl.venom.xr.scan;
+
+import android.app.Activity;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import javax.net.ssl.HttpsURLConnection;
+import org.json.JSONObject;
+
+/**
+ * An outbound control channel scoped to one explicit grant from the scanner UI.
+ * It carries sensor state only and stays independent of the capture workers.
+ */
+public final class EnvironmentControl {
+    private final EnvironmentTransport.Endpoint endpoint;
+    private final String grant;
+    private final JSONObject initial;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private volatile boolean busy, closed;
+    private boolean releaseConfirmed;
+    private volatile String response = "";
+
+    public EnvironmentControl(Activity activity, String grant, boolean rgb, boolean depth, boolean pose) throws Exception {
+        if (!grant.matches("[0-9a-f]{32}")) throw new SecurityException("Invalid control grant");
+        this.grant = grant;
+        initial = sensors(rgb, depth, pose);
+        endpoint = new EnvironmentTransport.Endpoint(activity);
+    }
+
+    private static JSONObject sensors(boolean rgb, boolean depth, boolean pose) throws Exception {
+        return new JSONObject().put("rgb", rgb).put("depth", depth).put("pose", pose);
+    }
+
+    private JSONObject state(String session, boolean rgb, boolean depth, boolean pose,
+                             String state, int revision, boolean authorized) throws Exception {
+        JSONObject data = new JSONObject().put("device_id", grant)
+                .put("actual", sensors(rgb, depth, pose)).put("state", state)
+                .put("authorized", authorized);
+        if (!session.isEmpty()) data.put("session_id", session);
+        if (revision > 0) data.put("revision", revision);
+        else if (authorized) data.put("initial", initial);
+        return data;
+    }
+
+    public synchronized boolean poll(String session, boolean rgb, boolean depth, boolean pose,
+                                     String state, int revision) throws Exception {
+        if (closed || busy || !response.isEmpty()) return false;
+        JSONObject data = state(session, rgb, depth, pose, state, revision, true);
+        busy = true;
+        worker.execute(() -> {
+            String result;
+            try { result = post(data); }
+            catch (Exception e) { result = "!transport"; }
+            synchronized (this) {
+                if (!closed) response = result;
+                busy = false;
+            }
+        });
+        return true;
+    }
+
+    public synchronized String takeResponse() {
+        String result = response;
+        response = "";
+        return result;
+    }
+
+    public synchronized void revoke(String session, boolean rgb, boolean depth, boolean pose,
+                                    int revision, boolean released) throws Exception {
+        if (closed) return;
+        // A revocation queues after the pending poll. Any old response is discarded,
+        // and no new polls or capture work can originate from this grant.
+        JSONObject data = state(session, rgb, depth, pose, released ? "revoked" : "stopping", revision, false);
+        closed = true;
+        releaseConfirmed = released;
+        response = "";
+        worker.execute(() -> {
+            try { post(data); }
+            catch (Exception ignored) { /* Backend expires the short grant lease. */ }
+        });
+        worker.shutdown();
+    }
+
+    public synchronized void confirmRelease(String session, int revision) throws Exception {
+        if (!closed || releaseConfirmed) return;
+        releaseConfirmed = true;
+        JSONObject data = state(session, false, false, false, "revoked", revision, false);
+        // Keep the definitive ACK ordered after the best-effort revoke already
+        // queued on the original executor. No persistent worker is left alive.
+        Thread ack = new Thread(() -> {
+            try {
+                if (worker.awaitTermination(20, TimeUnit.SECONDS)) post(data);
+            } catch (Exception ignored) { /* Backend expires the short grant lease. */ }
+        }, "VenomEnvironmentReleased");
+        ack.setDaemon(true);
+        ack.start();
+    }
+
+    private String post(JSONObject data) throws Exception {
+        byte[] body = data.toString().getBytes(StandardCharsets.UTF_8);
+        HttpsURLConnection request = endpoint.connect("control/poll", body);
+        try {
+            try (OutputStream out = request.getOutputStream()) { out.write(body); }
+            int status = request.getResponseCode();
+            if (status != 200) return "!" + status;
+            try (InputStream source = request.getInputStream();
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[1024];
+                int n;
+                while ((n = source.read(buffer)) != -1) {
+                    if (output.size() + n > 8192) return "!protocol";
+                    output.write(buffer, 0, n);
+                }
+                return new String(output.toByteArray(), StandardCharsets.UTF_8);
+            }
+        } finally { request.disconnect(); }
+    }
+}

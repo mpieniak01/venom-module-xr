@@ -19,6 +19,23 @@ public sealed class ScannerAndroidBridge : IPostGenerateGradleAndroidProject
         Directory.CreateDirectory(java);
         File.Copy(Path.Combine(Application.dataPath, "AndroidBridge", "ScanMapProvider.java.txt"),
             Path.Combine(java, "ScanMapProvider.java"), true);
+        File.Copy(Path.Combine(Application.dataPath, "AndroidBridge", "EnvironmentTransport.java.txt"),
+            Path.Combine(java, "EnvironmentTransport.java"), true);
+        File.Copy(Path.Combine(Application.dataPath, "AndroidBridge", "EnvironmentControl.java.txt"),
+            Path.Combine(java, "EnvironmentControl.java"), true);
+        string assets = Path.Combine(main, "assets");
+        foreach (string file in new[] { "venom_environment_origin.txt", "venom_environment_ca.crt" })
+        {
+            string source = Path.Combine(Application.dataPath, "AndroidBridge", file);
+            string destination = Path.Combine(assets, file);
+            if (!File.Exists(source))
+            {
+                if (File.Exists(destination)) File.Delete(destination);
+                continue;
+            }
+            Directory.CreateDirectory(assets);
+            File.Copy(source, destination, true);
+        }
         string manifest = Path.Combine(main, "AndroidManifest.xml");
         var xml = new XmlDocument();
         xml.Load(manifest);

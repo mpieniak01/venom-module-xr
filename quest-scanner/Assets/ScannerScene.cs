@@ -5,7 +5,6 @@ using System.IO;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.XR;
-using UnityEngine.XR.OpenXR;
 
 namespace Venom.QuestScanner
 {
@@ -14,6 +13,9 @@ namespace Venom.QuestScanner
         public OVRCameraRig Rig;
         public TextMesh Hud;
         public Material OverlayMaterial;
+        public EnvironmentObservation Observation;
+        private bool observationMenu;
+        private EnvironmentObservation.Mode observationMode;
         private ScannerGeometry snapshot;
         private Guid snapshotId;
         private long observedMs;
@@ -70,7 +72,7 @@ namespace Venom.QuestScanner
             }
             else
             {
-                Hud.text = "1/3  POMIESZCZENIE\n" + text + "\nA · rozpocznij skan";
+                Hud.text = "1/3  POMIESZCZENIE\n" + text + "\nA · rozpocznij skan\nY · kamery (PoC)";
                 guide?.Highlight("A");
             }
         }
@@ -103,6 +105,7 @@ namespace Venom.QuestScanner
         private void Invalidate()
         {
             trackingEpoch++;
+            Observation?.InvalidateTracking();
             setupArmed = false;
             Clear();
             if (phase == HardwarePhase.Verify)
@@ -122,9 +125,41 @@ namespace Venom.QuestScanner
             bool tracked = Tracked();
             if (wasTracked && !tracked) Invalidate();
             wasTracked = tracked;
-            if (phase == HardwarePhase.Setup || phase == HardwarePhase.Reading || phase == HardwarePhase.Verify)
+            if (!observationMenu && (phase == HardwarePhase.Setup || phase == HardwarePhase.Reading || phase == HardwarePhase.Verify))
                 SamplePose();
             if (busy) return;
+
+            bool chooseSensors = OVRInput.GetDown(OVRInput.Button.Four) || Input.GetKeyDown(KeyCode.F6);
+            bool confirmSensors = OVRInput.GetDown(OVRInput.Button.One) || Input.GetKeyDown(KeyCode.F7);
+            bool stopSensors = OVRInput.GetDown(OVRInput.Button.Two) || Input.GetKeyDown(KeyCode.F8);
+            if (observationMenu)
+            {
+                if (stopSensors)
+                {
+                    Observation.StopSession();
+                    observationMenu = false;
+                    Status("Kamery zatrzymane.");
+                    return;
+                }
+                if (!Observation.Armed)
+                {
+                    if (chooseSensors) observationMode = (EnvironmentObservation.Mode)(((int)observationMode + 1) % 3);
+                    if (confirmSensors) Observation.Begin(observationMode);
+                }
+                Hud.text = Observation.Armed
+                    ? "KAMERY · zdalne sterowanie lokalnego Venoma\n" + Observation.Status + "\nB / F8 · STOP i cofnij zgodę"
+                    : "KAMERY · " + observationMode + "\nY / F6 · tryb   A / F7 · udostępnij pomiary i sterowanie\nB / F8 · anuluj\n" + Observation.Status;
+                return;
+            }
+            if (chooseSensors)
+            {
+                setupArmed = false;
+                observationMenu = true;
+                observationMode = EnvironmentObservation.Mode.Depth;
+                guide?.Highlight();
+                Hud.text = "KAMERY · " + observationMode + "\nY / F6 · tryb   A / F7 · udostępnij pomiary i sterowanie\nB / F8 · anuluj";
+                return;
+            }
 
             if (OVRInput.GetDown(OVRInput.Button.One))
             {
@@ -155,11 +190,6 @@ namespace Venom.QuestScanner
             {
                 setupArmed = false;
                 Export();
-            }
-            else if (OVRInput.GetDown(OVRInput.Button.Four))
-            {
-                setupArmed = false;
-                Probe();
             }
         }
 
@@ -460,29 +490,5 @@ namespace Venom.QuestScanner
 #endif
         }
 
-        private void Probe()
-        {
-            string depth = OpenXRRuntime.IsExtensionEnabled("XR_META_environment_depth")
-                ? "extension enabled; no depth samples" : "extension unavailable or not enabled";
-            if (!OVRPermissionsRequester.IsPermissionGranted(OVRPermissionsRequester.Permission.PassthroughCameraAccess))
-            {
-                OVRPermissionsRequester.Request(new[] { OVRPermissionsRequester.Permission.PassthroughCameraAccess });
-                Status("Camera permission requested. Retry Y.\nDepth: " + depth);
-                return;
-            }
-#if UNITY_ANDROID && !UNITY_EDITOR
-            try
-            {
-                using var activityClass = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
-                using var activity = activityClass.GetStatic<AndroidJavaObject>("currentActivity");
-                using var manager = activity.Call<AndroidJavaObject>("getSystemService", "camera");
-                var ids = manager.Call<string[]>("getCameraIdList");
-                Status($"Camera IDs visible: {ids.Length}; no frames\nDepth: {depth}");
-            }
-            catch (Exception ex) { Status("Camera probe error: " + ex.GetType().Name + "\nDepth: " + depth); }
-#else
-            Status("Camera probe requires Android.\nDepth: " + depth);
-#endif
-        }
     }
 }

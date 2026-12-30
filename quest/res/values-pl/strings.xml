@@ -1,7 +1,7 @@
 <resources>
     <string name="robots">Sterowanie robotami</string>
     <string name="vision">Vision · kamery Questa</string>
-    <string name="hint">Vision przesyła pary zdjęć do Twojego Venoma przez Wi-Fi.</string>
+    <string name="hint">Vision przesyła klatki do Twojego Venoma przez Wi-Fi po uruchomieniu sesji.</string>
     <string name="retry">Spróbuj ponownie</string>
     <string name="open">Otwórz ponownie Venom XR.</string>
     <string name="connecting">Łączę z komputerem przez Wi-Fi…</string>
@@ -11,7 +11,7 @@
     <string name="permission">Zezwól na dostęp do kamer w ustawieniach Venom XR.</string>
     <string name="unavailable">Brak dostępu do skalibrowanej pary kamer Questa.</string>
     <string name="sync">Brak zsynchronizowanych klatek.</string>
-    <string name="starting">Uruchamiam obie kamery…</string>
+    <string name="starting">Uruchamiam wybrane kamery…</string>
     <string name="stopped">Kamery wyłączone</string>
     <string name="stop">Zatrzymaj kamery</string>
     <string name="restart">Włącz kamery</string>
@@ -20,7 +20,7 @@
     <string name="stale">Oczekiwanie na wynik…</string>
     <string name="center">Środek %1$.2f m</string>
     <string name="missing">Brak pomiaru odległości</string>
-    <string name="stats">Para %1$d · %2$d ms · %3$s</string>
+    <string name="stats">Klatka %1$d · %2$d ms · %3$s</string>
     <string name="share">Udostępnij w Vision</string>
     <string name="unshare">Zakończ udostępnianie</string>
     <string name="scan_open">Skaner pomieszczeń</string>
@@ -36,4 +36,18 @@
     <string name="scan_received">Vision odebrał %1$s / %2$s. Sprawdź i zakończ na komputerze.</string>
     <string name="scan_failed">Transfer nieudany. Sprawdź parowanie, Wi-Fi i stan skanu. Możesz ponowić.</string>
     <string name="scan_menu">Menu Venom XR</string>
+    <string name="audience">Kto może widzieć obraz?</string>
+    <string name="scope_local">Tylko tutaj · analiza na Venomie</string>
+    <string name="scope_private">Prywatny kod dostępu</string>
+    <string name="scope_operator">Udostępnij operatorowi Venoma</string>
+    <string name="profile">Profil kamery</string>
+    <string name="stereo_640">Stereo · 640 × 640 na oko</string>
+    <string name="stereo_1280">Stereo · 1280 × 1280 na oko</string>
+    <string name="rgb_640">RGB · 640 × 640</string>
+    <string name="rgb_1280">RGB · 1280 × 1280</string>
+    <string name="private_code">Prywatny kod: %1$s</string>
+    <string name="checking_server">Sprawdzam obsługę profili i udostępniania…</string>
+    <string name="capability">Serwer Venoma nie obsługuje wybranej sesji. Zaktualizuj Vision i spróbuj ponownie.</string>
+    <string name="retrying_network">Przerwane połączenie · ponawiam w tej sesji…</string>
+    <string name="permission_ready">Zgoda na kamerę udzielona. Wybierz Włącz kamery.</string>
 </resources>

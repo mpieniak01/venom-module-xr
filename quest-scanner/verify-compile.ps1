@@ -11,7 +11,7 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot "Assets") -Destination $stage -R
 $refs = @(Get-ChildItem "$UnityData/Managed/UnityEngine" -Filter '*.dll' |
     ForEach-Object { "/reference:$($_.FullName)" })
 $refs += @(Get-ChildItem $SdkAssemblies -Filter '*.dll' |
-    Where-Object Name -Match '^(Oculus\.VR|Unity\.XR\.|Unity\.Collections\.dll)' |
+    Where-Object Name -Match '^(Oculus\.VR|Unity\.XR\.|Unity\.Collections\.dll|Meta\.XR\.EnvironmentDepth\.dll|Meta\.XR\.BuildingBlocks\.AIBlocks\.dll)' |
     ForEach-Object { "/reference:$($_.FullName)" })
 $refs += "/reference:$UnityData/PlaybackEngines/AndroidPlayer/UnityEditor.Android.Extensions.dll"
 $refs += "/reference:$UnityData/MonoBleedingEdge/lib/mono/4.5/Facades/netstandard.dll"
