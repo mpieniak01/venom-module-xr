@@ -52,13 +52,16 @@ try {
     };
     const getViewerPose = XRFrame.prototype.getViewerPose;
     window.trackingLost = false;
+    window.trackingLimited = false;
     XRFrame.prototype.getViewerPose = function(space) {
-      return window.trackingLost ? null : getViewerPose.call(this, space);
+      const pose = window.trackingLost ? null : getViewerPose.call(this, space);
+      if (pose) Object.defineProperty(pose, "emulatedPosition", { value: window.trackingLimited });
+      return pose;
     };
     window.hudText = [];
     const fillText = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function(text, ...args) {
-      if (this.canvas.width === 1200 && this.canvas.height === 300) window.hudText.push(text);
+      if (this.canvas.width === 1200 && this.canvas.height === 360) window.hudText.push(text);
       return fillText.call(this, text, ...args);
     };
     window.drawCount = 0;
@@ -78,6 +81,12 @@ try {
   await page.addScriptTag({ content: await bundle(`
     import {createRoot} from "react-dom/client";
     import XRPanel from "./web-next/panel";
+    import { ScenePreview } from "./web-next/spatial-scene-preview";
+    const setStale = ScenePreview.prototype.setStale;
+    ScenePreview.prototype.setStale = function(stale) {
+      setStale.call(this, stale);
+      window.previewOpacity = this.planeMaterial.opacity;
+    };
     const root = createRoot(document.querySelector("main"));
     window.mountXR = lang => {
       document.documentElement.lang = lang;
@@ -89,6 +98,7 @@ try {
   await page.locator('[data-spatial-capability="possible"]').waitFor();
   await page.locator("[data-spatial-start]").click();
   await page.locator('[data-capture-stage="ready"]').waitFor();
+  await page.waitForFunction(() => window.hudText.includes("Krok 1/3 · Pomieszczenie") && window.hudText.includes("Spust · utrwal pokój") && window.hudText.includes("A"));
   await page.waitForFunction(() => window.drawCount > 0);
   const previousDraws = await page.evaluate(() => {
     window.trackingLost = true;
@@ -97,17 +107,29 @@ try {
   });
   await page.locator('[data-capture-stage="tracking"]').waitFor();
   await page.waitForFunction(previous => window.drawCount > previous, previousDraws);
-  assert(await page.evaluate(() => window.hudText.some(text => text.includes("Brak śledzenia pozycji sceny"))));
+  assert(await page.evaluate(() => window.hudText.includes("Spójrz na otoczenie, aby odzyskać pozycję.")));
   assert.equal(await page.locator("[data-spatial-files]").count(), 0);
   await page.evaluate(() => {
     window.trackingLost = false;
     window.activeSession.dispatchEvent(new Event("select"));
   });
   await page.locator('[data-capture-stage="captured"]').waitFor().catch(async error => { console.log(await page.locator("[data-capture-stage]").textContent(), errors); throw error; });
+  await page.waitForFunction(() => window.hudText.includes("Krok 2/3 · Oznaczanie przedmiotów") && window.hudText.includes("Chwyt · dodaj punkt") && window.hudText.includes("Spust · zakończ skan"));
   assert.equal(await page.locator("[data-spatial-files]").count(), 0);
+  const limitedHudStart = await page.evaluate(() => {
+    window.trackingLimited = true;
+    return window.hudText.length;
+  });
+  await page.waitForFunction(start => window.hudText.slice(start).includes("Odzyskaj pozycję, aby dodać punkt."), limitedHudStart);
+  const restoredHudStart = await page.evaluate(() => {
+    window.trackingLimited = false;
+    return window.hudText.length;
+  });
+  await page.waitForFunction(start => window.hudText.slice(start).includes("Chwyt · dodaj punkt"), restoredHudStart);
   // Loss before a pause must not leave the frozen snapshot stale after tracking resumes.
   await page.evaluate(() => { window.trackingLost = true; });
   await page.locator('[data-capture-stage="tracking"]').waitFor();
+  await page.waitForFunction(() => window.previewOpacity === 0.22);
   await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 1));
   await page.locator('[data-capture-stage="paused"]').waitFor();
   const pausedDraws = await page.evaluate(() => {
@@ -118,13 +140,12 @@ try {
   await page.waitForFunction(count => window.drawCount > count, pausedDraws);
   await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 1));
   await page.locator('[data-capture-stage="captured"]').waitFor();
-  await page.waitForFunction(() => {
-    const counts = window.hudText.filter(text => text.startsWith("Płaszczyzny:"));
-    return counts.length && !counts.at(-1).includes("Dane nieświeże");
-  });
+  await page.waitForFunction(() => window.previewOpacity === 1);
+  await page.waitForFunction(() => window.hudText.includes("A · wznów") && window.hudText.at(-1).includes("anulować"));
   await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 0));
   await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
   await page.locator("[data-spatial-files]").waitFor();
+  assert.match(await page.locator('[aria-current="step"]').textContent(), /3\/3 · Zapis mapy/);
 
   async function getFile(name) {
     const downloadPromise = page.waitForEvent("download");
@@ -183,9 +204,9 @@ try {
   await page.evaluate(() => window.activeSession.end());
   await page.locator('[data-capture-stage="cancelled"]').waitFor();
   assert.equal(await page.locator("[data-spatial-files]").count(), 0);
-  for (const [locale, entry, start, ready, cancelled] of [
-    ["en-GB", "Spatial map", "Start capture", "Press the trigger to capture the scene", "Session cancelled. No files to export."],
-    ["de-DE", "Raumkarte", "Erfassung starten", "Trigger drücken, um die Szene zu erfassen", "Sitzung abgebrochen. Keine Dateien zum Exportieren."],
+  for (const [locale, entry, start, ready, hudStep, cancelled] of [
+    ["en-GB", "Spatial map", "Start capture", "Press the trigger to capture the scene", "Step 1/3 · Room", "Session cancelled. No files to export."],
+    ["de-DE", "Raumkarte", "Erfassung starten", "Trigger drücken, um die Szene zu erfassen", "Schritt 1/3 · Raum", "Sitzung abgebrochen. Keine Dateien zum Exportieren."],
   ]) {
     await page.evaluate(lang => window.mountXR(lang), locale);
     await page.getByRole("button", { name: entry }).click();
@@ -193,7 +214,7 @@ try {
     await page.getByRole("button", { name: start }).click();
     await page.locator('[data-capture-stage="ready"]').waitFor();
     assert.equal(await page.locator('[data-capture-stage="ready"]').textContent(), ready);
-    assert(await page.evaluate(text => window.hudText.includes(text), ready));
+    await page.waitForFunction(text => window.hudText.includes(text), hudStep);
     await page.evaluate(() => window.activeSession.end());
     await page.locator('[data-capture-stage="cancelled"]').waitFor();
     assert.equal(await page.locator('[data-capture-stage="cancelled"]').textContent(), cancelled);

@@ -6,6 +6,8 @@ import { captureMessage, spatialCaptureLabels, type CaptureStage } from "./spati
 import { QuestScanTransfer, TransferError, type Progress } from "./spatial-scan-transfer";
 import { connectionLabel, transferLabels, type ConnectionState } from "./spatial-transfer-labels";
 import type { SceneCapture } from "./spatial-capture";
+import { scanGuide, scanStep } from "./scan-guide";
+import { drawScanPad } from "./touch-shape";
 
 function download(name: string, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
@@ -27,17 +29,20 @@ const input = {...button, cursor:"text", width:"min(95%, 400px)"};
 
 export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
   const [labels, setLabels] = useState(() => spatialCaptureLabels("pl"));
+  const [guide, setGuide] = useState(() => scanGuide("pl"));
+  const padPreview = useRef<HTMLCanvasElement>(null);
   const [words, setWords] = useState(() => transferLabels("pl"));
   const controller = useRef<AbortController | null>(null);
   const transfer = useRef<QuestScanTransfer | null>(null);
   const connection = useRef<ConnectionState>("manual");
   const [connectionState, setConnectionState] = useState<ConnectionState>("manual");
+  const [showConnection, setShowConnection] = useState(false);
   const [sessionId, setSessionId] = useState("");
   const [token, setToken] = useState("");
   const [sentBytes, setSentBytes] = useState<[number,number]>([0,0]);
   const [capability, setCapability] = useState<"checking" | "possible" | "unavailable">("checking");
   const [stage, setStage] = useState<CaptureStage | null>(null);
-  const [stageDetail, setStageDetail] = useState<number>();
+  const [roomCaptured, setRoomCaptured] = useState(false);
   const [busy, setBusy] = useState(false);
   const [capture, setCapture] = useState<SceneCapture | null>(null);
 
@@ -50,9 +55,13 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
   }
   useEffect(() => {
     setLabels(spatialCaptureLabels(document.documentElement.lang));
+    setGuide(scanGuide(document.documentElement.lang));
     setWords(transferLabels(document.documentElement.lang));
     const requested = new URLSearchParams(location.search).get("session") ?? "";
-    if (/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(requested)) setSessionId(requested);
+    if (/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(requested)) {
+      setSessionId(requested);
+      setShowConnection(true);
+    }
     let mounted = true;
     const detect = async () => {
       try {
@@ -70,6 +79,13 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
       transfer.current?.dispose();
       transfer.current = null;
     };
+  }, []);
+  useEffect(() => {
+    const ctx = padPreview.current?.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, 400, 200);
+    ctx.save(); drawScanPad(ctx, true, []); ctx.restore();
+    ctx.save(); ctx.translate(200, 0); drawScanPad(ctx, false, ["trigger", "grip"]); ctx.restore();
   }, []);
 
   function disconnect() {
@@ -129,6 +145,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
     const operation = new AbortController();
     controller.current = operation;
     setCapture(null);
+    setRoomCaptured(false);
     setBusy(true);
     setStage("starting");
     let session: XRSession | null = null;
@@ -141,12 +158,12 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
         optionalFeatures: ["mesh-detection"],
       });
       if (operation.signal.aborted) return;
-      result = await collectQuestScene(session, operation.signal, (value, detail) => {
+      result = await collectQuestScene(session, operation.signal, (value) => {
         if (!operation.signal.aborted) {
           setStage(value);
-          setStageDetail(detail);
+          if (value === "captured") setRoomCaptured(true);
         }
-      }, labels, transfer.current ? report : undefined, () => connectionLabel(words, connection.current));
+      }, labels, guide, transfer.current ? report : undefined);
       if (!operation.signal.aborted) setCapture(result);
     } catch (error) {
       if (!operation.signal.aborted) setStage(startFailure(error));
@@ -156,7 +173,10 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
         controller.current = null;
         setBusy(false);
         if (operation.signal.aborted) setStage("cancelled");
-        if (operation.signal.aborted || !result) report({status:"paused",reason:"quest_capture_ended"});
+        if (operation.signal.aborted || !result) {
+          setRoomCaptured(false);
+          report({status:"paused",reason:"quest_capture_ended"});
+        }
       }
     }
     if (result && !operation.signal.aborted) void upload(result);
@@ -166,18 +186,42 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
   const uploading = connectionState === "uploading";
   const committed = ["pending","published"].includes(connectionState);
   const locked = busy || pairing || uploading;
+  const step = scanStep(stage, roomCaptured);
+  const canStart = !locked && !committed && !(transfer.current && capture) && capability === "possible";
   return (
     <section data-quest-spatial-capture="" style={{
       minHeight: "90vh", background: "#040b14", color: "#ebf7ff",
       padding: "24px 16px", textAlign: "center", fontFamily: "system-ui",
     }}>
       <div style={{ maxWidth: 760, margin: "auto" }}>
-        <h1>{labels.title}</h1>
-        <p>{labels.setup}</p>
-        <p>{labels.instructions}</p>
-        <p>{labels.exitHelp}</p><p>{labels.previewHelp}</p><p>{labels.hudControls}</p>
-        <section>
-          <h2>{words.title}</h2>
+        <h1 style={{ fontSize: 26, fontWeight: 700, marginBottom: 16 }}>{labels.title}</h1>
+        <ol style={{ display: "grid", gap: 8, padding: 0, listStyle: "none", textAlign: "left" }}>
+          {guide.steps.map((name, index) => <li key={name} aria-current={index + 1 === step ? "step" : undefined}
+            style={{ border: `1px solid ${index + 1 === step ? "#61f1cf" : "#26465a"}`, borderRadius: 10, padding: 12 }}>
+            <strong style={{ color: index + 1 === step ? "#61f1cf" : "#ebf7ff" }}>{index + 1}/3 · {name}</strong>
+            <div style={{ marginTop: 4 }}>{guide.descriptions[index]}</div>
+          </li>)}
+        </ol>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 12 }}>
+          <canvas ref={padPreview} width={400} height={200} aria-label={[guide.room, guide.point, guide.finish, guide.pause, guide.undo, guide.labels].join(". ")}
+            style={{ width: "min(100%, 290px)", height: "auto" }} />
+          <div style={{ textAlign: "left", display: "grid", gap: 6 }}>
+            {[guide.room, guide.point, guide.finish, guide.setup].map(action => <span key={action}>{action}</span>)}
+          </div>
+        </div>
+        {capability !== "possible" && <p style={{ color: "#ffc687" }}>{labels.capability[capability]}</p>}
+        <div data-spatial-capability={capability} style={{ margin: "12px 0 18px" }}>
+          <button type="button" style={{ ...button, background: "#61f1cf", color: "#071728", fontWeight: 700,
+            opacity: canStart ? 1 : .45, cursor: canStart ? "pointer" : "default" }} data-spatial-start="" disabled={!canStart}
+            onClick={() => void start()}>{labels.start}</button>
+          {busy && <button type="button" style={button} onClick={() => controller.current?.abort()}>{labels.cancel}</button>}
+          <button type="button" style={button} disabled={locked} onClick={onBack}>{labels.back}</button>
+        </div>
+        <details open={showConnection} onToggle={event => setShowConnection(event.currentTarget.open)}
+          style={{ marginBottom: 16, border: "1px solid #26465a", borderRadius: 10, padding: 12 }}>
+          <summary style={{ cursor: "pointer", textAlign: "left", fontWeight: 600 }}>{words.title}
+            {!showConnection && connectionState !== "manual" && " · " + connectionLabel(words, connectionState)}
+          </summary>
           <p>{words.instructions}</p>
           <div>
             <label>{words.session}<br/><input style={input} data-scan-id value={sessionId} maxLength={64}
@@ -191,19 +235,12 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
             onClick={disconnect}>{words.disconnect}</button>}
           <p data-scan-connection={connectionState} role="status">{connectionLabel(words, connectionState)}
             {sentBytes[1] > 0 && " · " + Math.floor(100 * sentBytes[0] / sentBytes[1]) + "%"}</p>
-        </section>
-        <p data-spatial-capability={capability}>{labels.capability[capability]}</p>
-        <div>
-          <button type="button" style={button} data-spatial-start="" disabled={locked || committed || (!!transfer.current && !!capture) || capability !== "possible"}
-            onClick={() => void start()}>{labels.start}</button>
-          {busy && <button type="button" style={button} onClick={() => controller.current?.abort()}>{labels.cancel}</button>}
-          <button type="button" style={button} disabled={locked} onClick={onBack}>{labels.back}</button>
-        </div>
-        {stage && <p role="status" data-capture-stage={stage}>{captureMessage(labels, stage, stageDetail)}</p>}
+        </details>
+        {stage && <p role="status" data-capture-stage={stage}>{captureMessage(labels, stage)}</p>}
         {capture && (
           <section data-spatial-files="">
             <h2>{labels.exportTitle}</h2>
-            <p>{labels.exportInfo(capture.layerCount, capture.tracking === "tracked")}</p>
+            <p>{labels.exportInfo(capture.mapId)}</p>
             {transfer.current && !committed && <button type="button" style={button} data-scan-upload disabled={uploading}
               onClick={() => void upload(capture)}>{words.retry}</button>}
             <button type="button" style={button}

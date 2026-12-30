@@ -75,19 +75,21 @@ From a Vision checkout with its Python dependencies, validate the fixture:
    separately signed PoC using adb install PATH_TO_APK.
 2. Launch Venom Quest Scan PoC from the headset app library (Unknown Sources).
    Use the controllers and a clear, safe stationary area.
-3. Press **A** to request Scene permission, grant through the system dialog,
-   and press A again. The PoC queries persisted room-layout anchors and their
-   children, reads enabled plane/mesh components using tracked anchor poses,
-   and overlays local geometry against passthrough. Missing tracking,
-   bounds, geometry or permissions are reported.
-4. If there are no usable anchors, press **B** twice to request the system
-   Space Setup. The return value does not establish that the space was
-   populated. Press A again and observe the actual geometry and skip count.
-5. Press **X** to write one pending MapDocument snapshot to the app's local
-   persistent data directory. It can be copied by USB with adb pull from
-   `/sdcard/Android/data/pl.venom.xr.scan/files/quest-<snapshot>.json`
-   if the headset exposes the directory. Explicitly choose the private
-   artifact for transfer. No images or anchor UUIDs are saved.
+3. **Step 1/3 — Room.** Press **A** to start a new scan. Complete Quest Space
+   Setup and return to the scanner. It reads the resulting room-layout anchors,
+   their tracked planes and meshes, then overlays the geometry. If the system
+   scan or reading fails, follow the retry action shown on the controller guide.
+4. **Step 2/3 — Check objects.** Walk around and inspect the captured outlines.
+   Press **A** to refresh the scene, or **B** twice to repeat Quest Space Setup.
+   The system supplies the room and recognized object geometry together.
+5. **Step 3/3 — Save map.** Press **X** to finish the scan and write one pending
+   MapDocument snapshot and a diagnostic 6DoF pose CSV to the app's local data
+   directory. Copy `quest-<snapshot>.json` and `quest-hardware-<run>.csv` from
+   `/sdcard/Android/data/pl.venom.xr.scan/files/` using adb pull if available.
+   The CSV samples head position and rotation at 2 Hz during the active app
+   scan, records invalid samples and separates tracking epochs. It uses Unity's
+   local coordinate convention and serves as diagnostic data alongside the map.
+   No images or anchor UUIDs are saved.
 6. Press **Y** to request headset camera permission. Press again to inspect
    the number of camera IDs visible to Android Camera2 and whether the optional
    XR_META_environment_depth extension was enabled in the OpenXR session.
