@@ -48,6 +48,7 @@ namespace Venom.QuestScanner
             item.transform.SetParent(parent, false);
             item.transform.localPosition = new Vector3(x, y, -.006f);
             var text = item.AddComponent<TextMesh>();
+            text.GetComponent<MeshRenderer>().sortingOrder = 6;
             text.text = value;
             text.anchor = TextAnchor.MiddleCenter;
             text.alignment = TextAlignment.Center;

@@ -52,8 +52,11 @@ try {
     };
     const getViewerPose = XRFrame.prototype.getViewerPose;
     window.trackingLost = false;
+    window.trackingLimited = false;
     XRFrame.prototype.getViewerPose = function(space) {
-      return window.trackingLost ? null : getViewerPose.call(this, space);
+      const pose = window.trackingLost ? null : getViewerPose.call(this, space);
+      if (pose) Object.defineProperty(pose, "emulatedPosition", { value: window.trackingLimited });
+      return pose;
     };
     window.hudText = [];
     const fillText = CanvasRenderingContext2D.prototype.fillText;
@@ -78,6 +81,12 @@ try {
   await page.addScriptTag({ content: await bundle(`
     import {createRoot} from "react-dom/client";
     import XRPanel from "./web-next/panel";
+    import { ScenePreview } from "./web-next/spatial-scene-preview";
+    const setStale = ScenePreview.prototype.setStale;
+    ScenePreview.prototype.setStale = function(stale) {
+      setStale.call(this, stale);
+      window.previewOpacity = this.planeMaterial.opacity;
+    };
     const root = createRoot(document.querySelector("main"));
     window.mountXR = lang => {
       document.documentElement.lang = lang;
@@ -107,9 +116,20 @@ try {
   await page.locator('[data-capture-stage="captured"]').waitFor().catch(async error => { console.log(await page.locator("[data-capture-stage]").textContent(), errors); throw error; });
   await page.waitForFunction(() => window.hudText.includes("Krok 2/3 · Oznaczanie przedmiotów") && window.hudText.includes("Chwyt · dodaj punkt") && window.hudText.includes("Spust · zakończ skan"));
   assert.equal(await page.locator("[data-spatial-files]").count(), 0);
+  const limitedHudStart = await page.evaluate(() => {
+    window.trackingLimited = true;
+    return window.hudText.length;
+  });
+  await page.waitForFunction(start => window.hudText.slice(start).includes("Odzyskaj pozycję, aby dodać punkt."), limitedHudStart);
+  const restoredHudStart = await page.evaluate(() => {
+    window.trackingLimited = false;
+    return window.hudText.length;
+  });
+  await page.waitForFunction(start => window.hudText.slice(start).includes("Chwyt · dodaj punkt"), restoredHudStart);
   // Loss before a pause must not leave the frozen snapshot stale after tracking resumes.
   await page.evaluate(() => { window.trackingLost = true; });
   await page.locator('[data-capture-stage="tracking"]').waitFor();
+  await page.waitForFunction(() => window.previewOpacity === 0.22);
   await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 1));
   await page.locator('[data-capture-stage="paused"]').waitFor();
   const pausedDraws = await page.evaluate(() => {
@@ -120,6 +140,7 @@ try {
   await page.waitForFunction(count => window.drawCount > count, pausedDraws);
   await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 1));
   await page.locator('[data-capture-stage="captured"]').waitFor();
+  await page.waitForFunction(() => window.previewOpacity === 1);
   await page.waitForFunction(() => window.hudText.includes("A · wznów") && window.hudText.at(-1).includes("anulować"));
   await page.evaluate(() => window.device.controllers.right.updateButtonValue("a-button", 0));
   await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));

@@ -70,10 +70,10 @@ export async function collectQuestScene(
   function drawHud() {
     if (!context) return;
     const step = scanStep(currentStage, !!snapshot);
-    const { left, right, actions } = scanActions(guide, currentStage, !!snapshot, annotations.length);
+    const { left, right, actions } = scanActions(guide, currentStage, !!snapshot, annotations.length, limited);
     const message = currentStage === "ready" || currentStage === "captured"
       ? guide.descriptions[step - 1] : currentStage === "tracking" ? guide.tracking : captureMessage(labels, currentStage);
-    const signature = [step, message, actions.join("|"), annotations.length].join("|");
+    const signature = [step, message, actions.join("|"), annotations.length, limited].join("|");
     if (signature === lastHud) return;
     lastHud = signature;
     context.fillStyle = "#071728";
