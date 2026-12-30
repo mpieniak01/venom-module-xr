@@ -72,6 +72,20 @@ public final class RelayTest {
         check(!Relay.allowed("POST",scan+"cancel?source=quest"));
         check(!Relay.allowed("POST",scan+"transfer-token?source=quest"));
         check(!Relay.allowed("POST",scan+"map?source=quest"));
+        for (String endpoint : new String[]{"finish", "cancel", "transfer-token", "map"}) {
+            try {
+                Relay.scan("POST", scan + endpoint + "?source=quest");
+                throw new AssertionError("Native scanner operator route permitted");
+            } catch (IOException expected) {
+                check("Scanner route denied".equals(expected.getMessage()));
+            }
+        }
+        try {
+            Relay.scan("GET", scan + "transfer?source=usb");
+            throw new AssertionError("Native scanner wrong source permitted");
+        } catch (IOException expected) {
+            check("Scanner route denied".equals(expected.getMessage()));
+        }
         check(!Relay.allowed("GET","/api/vision/v1/scans/../transfer?source=quest"));
         check(!Relay.allowed("POST","/api/vision/v1/scans/id%2Fbad/commit?source=quest"));
         check(Relay.allowed("POST","/xr/supervision"));

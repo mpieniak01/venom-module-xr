@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import test from "node:test";
-import {QuestScanTransfer, TransferError, poseProgress} from "../../web-next/spatial-scan-transfer.ts";
+import {QuestScanTransfer, TransferError, mapReceipt, poseProgress} from "../../web-next/spatial-scan-transfer.ts";
 import type {SceneCapture} from "../../web-next/spatial-capture.ts";
 
 const token = "smx2_" + "a".repeat(43);
@@ -51,13 +51,13 @@ function server() {
       committedWrites++;
       if (failCommit) { failCommit = false; throw Error("commit acknowledgement lost"); }
     }
-    return Response.json({session_id:wrongSession?"other":"session-1",source:"quest",session_status:status,status:committed?"ready":"waiting",
+    return Response.json({session_id:wrongSession?"other":"session-1",source:"quest",session_status:status,status:committed?(status === "finished" ? "published" : "ready"):"waiting",
       progress, transfer:{next_seq:committed && invalidAck === "sequence" ? chunks.length + 1 : chunks.length,received_bytes:chunks.reduce((n,chunk)=>n+chunk.length,0),committed_sha256:committed,
       chunk_count:committed?chunks.length:null,format:committed?"map":null},
       map:committed?(invalidAck === "map" ? {} : {map_id:"scan-session-1-quest",revision:"staged"}):null});
   };
   return {request, urls, chunks, interruptChunk:()=>{failChunk=true;}, interruptCommit:()=>{failCommit=true;},
-    invalidateAck:(kind: "map" | "sequence")=>{invalidAck=kind;}, wrongSession:()=>{wrongSession=true;}, close:()=>{status="cancelled";}, getProgress:()=>progress, getCommits:()=>committedWrites};
+    invalidateAck:(kind: "map" | "sequence")=>{invalidAck=kind;}, wrongSession:()=>{wrongSession=true;}, close:()=>{status="cancelled";}, publish:()=>{status="finished";}, getProgress:()=>progress, getCommits:()=>committedWrites};
 }
 const reject = (issue: string) => (error: unknown) => error instanceof TransferError && error.issue===issue;
 
@@ -72,6 +72,14 @@ test("retry replays hashed chunks and verifies exact bytes, final progress and c
   await assert.rejects(client.upload(capture,()=>{}), reject("network"));
   const view = await client.upload(capture,()=>{});
   assert.equal(view.status,"ready");
+  const resumed = await new QuestScanTransfer("session-1", token, mock.request as typeof fetch).pair();
+  assert.deepEqual(mapReceipt(resumed), {sessionId:"session-1", mapId:"scan-session-1-quest", revision:"staged", status:"pending"});
+  assert.throws(() => mapReceipt({...resumed, map:{map_id:"../invalid",revision:"staged"}}),reject("conflict"));
+  assert.throws(() => mapReceipt({...resumed, transfer:{...resumed.transfer, received_bytes:1}}),reject("conflict"));
+  mock.publish();
+  const published = await new QuestScanTransfer("session-1", token, mock.request as typeof fetch).pair();
+  assert.equal(mapReceipt(published).status,"published");
+  assert.equal((await client.upload(capture,()=>{})).status,"published");
   assert.equal(mock.getCommits(),1);
   assert.equal(Buffer.concat(mock.chunks).toString(),map);
   assert.equal(mock.urls.filter(url=>url.includes("seq=0")).length,2);

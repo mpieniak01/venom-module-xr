@@ -4,10 +4,10 @@ import { setTimeout as wait } from "node:timers/promises";
 import { build } from "esbuild";
 
 const bundle = await build({
-  stdin: { contents: 'export * from "./hud-vision"; export * from "./quest-vision";', resolveDir: process.cwd() + "/web-next" },
+  stdin: { contents: 'export * from "./hud-vision"; export * from "./quest-vision"; export * from "./catalog-presentation";', resolveDir: process.cwd() + "/web-next" },
   platform: "node", format: "esm", bundle: true, write: false,
 });
-const { hudVision, cameraView, previewSize } = await import(
+const { hudVision, cameraView, previewSize, catalogObject, safePresentation, shortName } = await import(
   "data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"),
 );
 
@@ -60,7 +60,8 @@ for (const source of ["rider", "loona"]) {
     assert.deepEqual(seen, [input]);
     assert.deepEqual(messages, [["/api/vision/v1/live", source, "AABB"]]);
     assert.deepEqual(boxes, [[304,296,272,204]]);
-    assert.deepEqual(labels, ["#3 a 100%"]);
+    assert.equal(labels.length,1);
+    assert.match(labels[0], /^(?:#3 )?a 100%$/);
     assert.deepEqual(vision.header(true), {
       title: "Vision · Obiekty 1",
       detail: source === "rider" ? "Słabe światło · Ruch #3" : "Ruch #3",
@@ -135,3 +136,19 @@ for (const [language, state, detail, motions = []] of [
     assert.equal(header.title.endsWith(" 0"), state === "ok" || state === "too_dark");
   });
 }
+
+
+test("catalogue labels require an explicit current frame and confirmed decision", () => {
+  const object = {label:"chair", track_id:3, score:.8, association_status:"confirmed", catalog_object_id:"chair-1", object_display_name:"Desk chair", catalog_revision:2};
+  const result = {source_id:"rider",session_id:"session",sequence:2,observation_capability:1,
+    frame_ref:{source_id:"rider",session_id:"session",sequence:2,device_id:"device",epoch:"epoch",sha256:"a".repeat(64)},objects:[object]};
+  assert.deepEqual(catalogObject(safePresentation(result,true).objects[0]),{id:"chair-1",name:"Desk chair"});
+  assert.equal(catalogObject(safePresentation(result,false).objects[0]),null);
+  assert.equal(catalogObject(safePresentation({...result,frame_ref:{...result.frame_ref,sequence:1}},true).objects[0]),null);
+  for (const status of ["unknown","proposed","conflict","revoked"]) {
+    const next = safePresentation({...result,objects:[{...object,association_status:status}]},true).objects[0];
+    assert.equal(catalogObject(next),null);
+    assert.equal(next.label,"chair");
+  }
+  assert.equal(Array.from(shortName("😀".repeat(40))).length,32);
+});

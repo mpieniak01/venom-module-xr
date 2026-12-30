@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { collectQuestScene, startFailure } from "./spatial-capture-session";
 import { captureMessage, spatialCaptureLabels, type CaptureStage } from "./spatial-capture-labels";
-import { QuestScanTransfer, TransferError, type Progress } from "./spatial-scan-transfer";
+import { QuestScanTransfer, TransferError, mapReceipt, type MapReceipt, type Progress } from "./spatial-scan-transfer";
 import { connectionLabel, transferLabels, type ConnectionState } from "./spatial-transfer-labels";
 import type { SceneCapture } from "./spatial-capture";
 import { scanGuide, scanStep } from "./scan-guide";
@@ -45,6 +45,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
   const [roomCaptured, setRoomCaptured] = useState(false);
   const [busy, setBusy] = useState(false);
   const [capture, setCapture] = useState<SceneCapture | null>(null);
+  const [receipt, setReceipt] = useState<MapReceipt | null>(null);
 
   function changeConnection(value: ConnectionState) {
     connection.current = value;
@@ -93,6 +94,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
     transfer.current = null;
     setToken("");
     setSentBytes([0,0]);
+    setReceipt(null);
     changeConnection("manual");
   }
   async function pair() {
@@ -105,11 +107,23 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
       changeConnection("pairing");
       const view = await client.pair();
       if (transfer.current !== client) return;
-      if (view.transfer.committed_sha256 && !capture) {
-        throw new TransferError("conflict");
+      if (view.transfer.committed_sha256) {
+        if (capture) {
+          // A retained local capture must match the previously received bytes.
+          const verified = await client.upload(capture, () => {});
+          if (transfer.current !== client) return;
+          const next = mapReceipt(verified);
+          setReceipt(next);
+          changeConnection(next.status);
+        } else {
+          const next = mapReceipt(view);
+          setReceipt(next);
+          changeConnection(next.status);
+        }
+      } else {
+        changeConnection("paired");
+        report({status:"ready"});
       }
-      changeConnection("paired");
-      if (!view.transfer.committed_sha256) report({status:"ready"});
     } catch (error) {
       if (!client || transfer.current === client) {
         transfer.current?.dispose();
@@ -134,7 +148,11 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
       const confirmed = await client.upload(value,(sent,total) => {
         if (transfer.current === client) setSentBytes([sent,total]);
       });
-      if (transfer.current === client) changeConnection(confirmed.status === "published" ? "published" : "pending");
+      if (transfer.current === client) {
+        const next = mapReceipt(confirmed);
+        setReceipt(next);
+        changeConnection(next.status);
+      }
     } catch (error) {
       if (transfer.current === client) showError(error);
     }
@@ -185,6 +203,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
   const pairing = connectionState === "pairing";
   const uploading = connectionState === "uploading";
   const committed = ["pending","published"].includes(connectionState);
+  const receiptPath = receipt ? `/vision?map=${encodeURIComponent(receipt.mapId)}&revision=${encodeURIComponent(receipt.revision)}` : "";
   const locked = busy || pairing || uploading;
   const step = scanStep(stage, roomCaptured);
   const canStart = !locked && !committed && !(transfer.current && capture) && capability === "possible";
@@ -237,6 +256,19 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
             {sentBytes[1] > 0 && " · " + Math.floor(100 * sentBytes[0] / sentBytes[1]) + "%"}</p>
         </details>
         {stage && <p role="status" data-capture-stage={stage}>{captureMessage(labels, stage)}</p>}
+        {receipt && <section data-scan-receipt="" style={{ border: "1px solid #61f1cf", borderRadius: 10, padding: 14, marginBottom: 16 }}>
+          <h2>{words.receipt}</h2>
+          <p>{receipt.status === "pending" ? words.handoffPending : words.handoffPublished}</p>
+          <dl style={{ display: "grid", gap: 4, overflowWrap: "anywhere" }}>
+            <dt>{words.session}</dt><dd data-receipt-session="">{receipt.sessionId}</dd>
+            <dt>{words.mapId}</dt><dd data-receipt-map="">{receipt.mapId}</dd>
+            <dt>{words.revision}</dt><dd data-receipt-revision="">{receipt.revision}</dd>
+          </dl>
+          <p data-receipt-path="" style={{ overflowWrap: "anywhere" }}>{receiptPath}</p>
+          {receipt.status === "published" && location.port !== "39463" && <a href={receiptPath} style={button}>
+            {words.openMap}</a>}
+          <button type="button" style={button} onClick={onBack}>{labels.back}</button>
+        </section>}
         {capture && (
           <section data-spatial-files="">
             <h2>{labels.exportTitle}</h2>
@@ -249,6 +281,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
               onClick={() => download(capture.mapId + ".poses.json", capture.poses)}>{labels.downloadPose}</button>
             {capture.annotations && <button type="button" style={button} onClick={() => download(capture.mapId + ".annotations.json", capture.annotations!)}>{labels.downloadAnnotations}</button>}
             <p>{labels.importHelp}</p>
+            {capture.annotations && <p>{words.annotationsHandoff}</p>}
           </section>
         )}
       </div>

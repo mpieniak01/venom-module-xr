@@ -2,8 +2,10 @@
 
 Isolated Unity Android project for identifying the Scene capabilities of Quest
 3. The application ID is **pl.venom.xr.scan**. The project generates its own
-scene and XR settings; it has no dependency on the Venom Quest launcher
-(pl.venom.xr), relay, web client or credentials.
+scene and XR settings and saves local snapshots independently. The operator
+can optionally pass a saved map to the separately installed Venom XR launcher
+(pl.venom.xr) for authenticated transfer to Vision. The scanner itself needs
+no network credentials.
 
 ## Toolchain and build
 
@@ -16,7 +18,7 @@ The prototype uses the following direct package versions:
   NDK r27c (27.2.12479018), Android SDK platform 34, Gradle 9.1.0.
 - Meta SDK packages are resolved through Unity Package Manager under the
   [Oculus SDK License](https://developer.oculus.com/licenses/oculussdk/).
-  The project includes its own C# sources only.
+  The project includes its own C# and Android bridge sources.
 
 Copy the quest-scanner directory to a local Windows directory (outside the
 existing Unity projects), then invoke PowerShell there:
@@ -67,14 +69,23 @@ From a Vision checkout with its Python dependencies, validate the fixture:
 
     .venv/bin/python -c 'from pathlib import Path; from venom_module_vision.spatial_map import MapDocument; m=MapDocument.model_validate_json(Path("/path/to/fixture.json").read_bytes()); print(m.status, m.digest())'
 
+The subsequent 2026-12-30 hardware development run succeeded in building and
+launching the native scanner on Quest 3, obtaining Scene geometry and local
+pose samples. The launcher handoff and scoped transfer require their own
+updated APKs and physical acceptance. This does not qualify geometry accuracy
+or relocation across tracking epochs.
+
 ## Operator workflow on the headset (when build and test are approved)
 
 1. Verify the APK with Android aapt/apksigner, confirm package pl.venom.xr.scan
    and check that the existing pl.venom.xr package is present. With the
    headset connected and developer mode enabled, install the approved,
    separately signed PoC using adb install PATH_TO_APK.
-2. Launch Venom Quest Scan PoC from the headset app library (Unknown Sources).
-   Use the controllers and a clear, safe stationary area.
+2. In Vision on the PC create an open scan session with Quest as a geometry
+   contribution and generate a Quest transfer token. Keep the session ID and
+   token available. From Venom XR choose **Room scanner**. The app library also
+   allows launching Venom Quest Scan PoC on its own. Use the controllers and a
+   clear, safe stationary area.
 3. **Step 1/3 — Room.** Press **A** to start a new scan. Complete Quest Space
    Setup and return to the scanner. It reads the resulting room-layout anchors,
    their tracked planes and meshes, then overlays the geometry. If the system
@@ -90,12 +101,22 @@ From a Vision checkout with its Python dependencies, validate the fixture:
    scan, records invalid samples and separates tracking epochs. It uses Unity's
    local coordinate convention and serves as diagnostic data alongside the map.
    No images or anchor UUIDs are saved.
-6. Press **Y** to request headset camera permission. Press again to inspect
+6. Press **B** after saving to pass the exact map to the Venom XR pairing
+   activity. Enter the Vision session ID and current Quest token, then select
+   **Send saved map**. The scanner grants a temporary read-only content URI
+   for the single JSON file. The receiving launcher uses its existing trusted
+   HTTPS origin and the token-scoped chunk/commit protocol. SHA-256 receipts
+   are checked against the exact saved bytes; retry repeats the original
+   chunk hashes. The local pose CSV remains available separately. The PC
+   operator reviews the received pending map and completes the session.
+   Return from the pairing activity to the scanner to start a new scan with A,
+   or choose Venom XR menu to return directly to the launcher.
+7. Press **Y** to request headset camera permission. Press again to inspect
    the number of camera IDs visible to Android Camera2 and whether the optional
    XR_META_environment_depth extension was enabled in the OpenXR session.
    These probes establish only runtime extension/permission/ID visibility.
    The PoC does not acquire camera frames or depth buffers.
-7. To roll back, first retain any required local evidence, then uninstall
+8. To roll back, first retain any required local evidence, then uninstall
    pl.venom.xr.scan only. This removes its local data; check pl.venom.xr
    still starts separately.
 
@@ -114,8 +135,16 @@ are partial and pending; no collision or navigation claims are made.
 
 ## Physical qualification gate B3
 
-Current gate **BLOCKED** by the Unity Editor license and resulting absence of
-a verified APK. A follow-up test requires:
+The native Scene workflow is functionally demonstrated on Quest 3. Metric
+qualification and relocalization are still pending. The launcher handoff
+requires its own B4 test with both rebuilt APKs and a live Vision session:
+open the scanner from the launcher, deny/retry Scene permission, complete
+system setup, save, send to a correctly paired session, verify the pending
+map on PC and exercise a wrong/expired token, interrupted transfer, return
+and repeat after relocalization. Point annotations are still separate from
+the native geometry handoff. No qualified depth or RGB with pose is included.
+
+A follow-up B3 test requires:
 
 - Confirm actual Quest 3 model/Horizon OS version, sideload, coexistence with
   the launcher, permissions including denial/retry, and the correctness of
@@ -127,7 +156,7 @@ a verified APK. A follow-up test requires:
   Record timestamp domains, camera formats/intrinsics/extrinsics, depth
   units/range/calibration, and simultaneous acquisition stability. Extension
   visibility and permission alone cannot qualify either data path.
-- Record evidence and decide GO / FAIL per modality before integrating
-  native transfer or using measurements in spatial fusion. An unavailable
-  modality stays BLOCKED with the specific cause. No physical tests were
-  performed as part of this source-only PoC.
+- Record evidence and decide GO / FAIL per modality before treating
+  native measurements as qualified in spatial fusion. An unavailable
+  modality stays BLOCKED with the specific cause. The updated handoff has
+  not yet been exercised on physical hardware.

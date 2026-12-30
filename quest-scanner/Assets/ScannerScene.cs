@@ -26,6 +26,7 @@ namespace Venom.QuestScanner
         private enum HardwarePhase { Ready, Setup, Reading, Verify, Complete }
         private HardwarePhase phase;
         private string runId;
+        private string lastSavedMap;
         private float nextPoseSample;
         private int trackedSamples;
         private readonly List<string> poseRows = new();
@@ -48,8 +49,8 @@ namespace Venom.QuestScanner
             }
             else if (phase == HardwarePhase.Complete)
             {
-                Hud.text = "3/3  ZAPIS MAPY\n" + text + "\nA · nowy skan";
-                guide?.Highlight("A");
+                Hud.text = "3/3  ZAPIS MAPY\n" + text + "\nB · przekaż do Venom   A · nowy skan";
+                guide?.Highlight("B", "A");
             }
             else if (phase == HardwarePhase.Setup || phase == HardwarePhase.Reading)
             {
@@ -132,6 +133,10 @@ namespace Venom.QuestScanner
                     BeginScan();
                 else if (phase == HardwarePhase.Verify)
                     StartCoroutine(AcquireScene());
+            }
+            else if (phase == HardwarePhase.Complete && OVRInput.GetDown(OVRInput.Button.Two))
+            {
+                SendToVenom();
             }
             else if (phase == HardwarePhase.Verify && OVRInput.GetDown(OVRInput.Button.Two))
             {
@@ -419,11 +424,40 @@ namespace Venom.QuestScanner
                     snapshot.Export(snapshotId, observedMs));
                 string poses = "quest-hardware-" + runId + ".csv";
                 File.WriteAllText(Path.Combine(Application.persistentDataPath, poses), PoseHeader + "\n" + string.Join("\n", poseRows));
+                lastSavedMap = file;
                 phase = HardwarePhase.Complete;
                 Status("Mapa i pozycje zapisane w goglach.\n" + file.Substring(0, 14));
                 Debug.Log($"VENOM_SCANNER: hardware complete map={file}; poses={poses}; layers={snapshot.Layers.Count}; tracked_samples={trackedSamples}");
             }
             catch (Exception ex) { Debug.LogWarning(ex); Status("Nie udało się zapisać mapy. Spróbuj ponownie."); }
+        }
+
+        private void SendToVenom()
+        {
+            if (string.IsNullOrEmpty(lastSavedMap)) return;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                using var uriClass = new AndroidJavaClass("android.net.Uri");
+                using var uri = uriClass.CallStatic<AndroidJavaObject>("parse",
+                    "content://pl.venom.xr.scan.maps/" + lastSavedMap);
+                using var intent = new AndroidJavaObject("android.content.Intent", "android.intent.action.SEND");
+                intent.Call<AndroidJavaObject>("setClassName", "pl.venom.xr", "pl.venom.xr.ScanImportActivity")?.Dispose();
+                intent.Call<AndroidJavaObject>("setDataAndType", uri, "application/json")?.Dispose();
+                intent.Call<AndroidJavaObject>("addFlags", 1)?.Dispose(); // FLAG_GRANT_READ_URI_PERMISSION
+                activity.Call("startActivity", intent);
+                Status("Mapa zapisana. Dokończ parowanie w Venom XR.");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("VENOM_SCANNER: handoff unavailable " + ex.GetType().Name);
+                Status("Nie można otworzyć Venom XR. Mapa pozostaje zapisana.");
+            }
+#else
+            Status("Przekazanie do Venom jest dostępne w goglach.");
+#endif
         }
 
         private void Probe()

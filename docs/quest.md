@@ -17,6 +17,30 @@
 4. Sprawdź obie strony HUD, puść spusty i wycentruj drążki. Po „Gotowy” sam drążek uruchamia ruch. Prawy spust przyspiesza. Wycentruj oba drążki, aby się zatrzymać, albo zahamuj lewym spustem. Po hamowaniu puść oba spusty i wycentruj drążki. B zatrzymuje, X kończy sesję. [Pełna mapa](../README_PL.md).
 5. Po długiej przerwie uruchom Venom XR ponownie z biblioteki. Stara karta może mieć wygasłą sesję. Przy „Brak połączenia” sprawdź Wi-Fi i działanie Venoma, następnie wybierz **Spróbuj ponownie**.
 
+## Native room scanner with Vision
+
+With both the current Venom XR launcher and the separate native Quest scanner
+APK installed, choose **Room scanner** from the app. In Vision on the PC
+create a Quest geometry scan and generate its transfer token. In the native
+scanner use A to start Quest Space Setup, inspect the overlay, X to save and B
+to open the pairing activity. Enter the session ID and Quest token, and select
+**Send saved map**. A confirmed transfer displays the staged map identity;
+review and finish it in Vision. Select Venom XR menu to return to the launcher
+or Back to return to the scanner. The scanner retains the local JSON and
+diagnostic pose CSV. Only the JSON is transferred. A missing scanner is
+reported in the launcher. See [the scanner build and qualification steps](../quest-scanner/README.md).
+
+### Natywny skaner pomieszczeń
+
+Po zainstalowaniu aktualnego launchera Venom XR i osobnego APK skanera wybierz
+**Skaner pomieszczeń**. Na PC utwórz sesję skanu geometrii Quest w Vision i
+wygeneruj token transferu. W goglach naciśnij A (systemowy skan), sprawdź
+geometrię, X (zapis), B (przekazanie do Venom). Wpisz ID sesji oraz token,
+następnie wybierz **Wyślij zapisaną mapę**. Po potwierdzeniu sprawdź mapę
+w Vision i zakończ sesję na PC. Przycisk Menu Venom XR prowadzi do launchera,
+a Wróć do skanera. Mapa pozostaje w stanie pending, w lokalnym
+układzie skanera. Lokalny CSV z pozycjami służy do diagnostyki.
+
 ## Quest cameras with Camera2
 
 To add the headset to the camera grid, choose **Share with Vision** while the cameras are running and enter the private code on the Vision page. Stop sharing or leave the camera window to end updates. The last view expires after a few seconds.
@@ -79,9 +103,11 @@ node tests/web/quest-modes.mjs
 node --test tests/web/quest-wifi.test.mjs
 ../../.venv/bin/python -m pytest -q tests/test_quest_usb_restore.py
 mkdir -p build/quest/tests
-java -m jdk.compiler/com.sun.tools.javac.Main -d build/quest/tests quest/src/Relay.java quest/src/Stereo.java quest/tests/RelayTest.java quest/tests/StereoTest.java
+java -m jdk.compiler/com.sun.tools.javac.Main -d build/quest/tests quest/src/Relay.java quest/src/Stereo.java quest/src/CatalogLabel.java quest/src/ScanTransfer.java quest/tests/*.java
 java -cp build/quest/tests pl.venom.xr.RelayTest
 java -cp build/quest/tests pl.venom.xr.StereoTest
+java -cp build/quest/tests pl.venom.xr.CatalogLabelTest
+java -cp build/quest/tests pl.venom.xr.ScanTransferTest
 ```
 
 The build embeds only the public root certificate from `~/.config/venom/https/data/caddy/pki/authorities/local/root.crt`. Keep the signing key and password under `~/.local/share/venom-xr/` private and backed up to retain upgrade compatibility. The APK fixture uses unzip and Playwright, intercepts every request and runs with emulated Touch. It never drives a robot.

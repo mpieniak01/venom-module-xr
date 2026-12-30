@@ -5,6 +5,7 @@ import {
   VISION_TTL_MS,
   type VisionResult,
 } from "@/lib/optional-modules/vision-stream";
+import {catalogObject, safePresentation, shortName} from "./catalog-presentation";
 
 const messages = {
   pl: {
@@ -39,7 +40,7 @@ function describe(result: VisionResult, words: typeof messages.pl): VisionHeader
   const moving = objects.filter(o => o.motion === "moving");
   let detail = "";
   if (moving.length) {
-    const ids = moving.slice(0, 3).map(o => "#" + o.track_id).join(" ");
+    const ids = moving.slice(0, 3).map(o => { const name = catalogObject(o)?.name; return name ? shortName(name) : "#" + o.track_id; }).join(" ");
     const extra = moving.length > 3 ? " +" + (moving.length - 3) : "";
     detail = words.moving + " " + ids + extra;
   } else if (objects.length) {
@@ -117,12 +118,14 @@ export function hudVision(
       close = startVisionStream({
         source,
         getFrame: () => frame,
-        onResult: value => {
+        onResult: incoming => {
+          const value = safePresentation(incoming, true);
           if (!value || value.session_id !== latest?.session_id) selected = undefined;
           if (value && selected) {
             const id = selected.track_id;
             const hits = value.objects.filter(o => o.track_id === id);
-            selected = hits.length === 1 && hits[0].label === selected.label ? hits[0] : undefined;
+            selected = hits.length === 1 && hits[0].label === selected.label &&
+              catalogObject(hits[0])?.id === catalogObject(selected)?.id ? hits[0] : undefined;
           }
           if (value) received = true;
           latest = value;
@@ -145,7 +148,8 @@ export function hudVision(
       if (selected) {
         return {
           ...summary,
-          title: words.target + " #" + selected.track_id + " · " + selected.label,
+          title: words.target + (catalogObject(selected) ? " · " + shortName(catalogObject(selected)!.name)
+            : " #" + selected.track_id + " · " + selected.label),
         };
       }
       if (cursor) return { ...summary, title: summary.title + " · " + words.pick };

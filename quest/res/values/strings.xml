@@ -23,4 +23,17 @@
     <string name="stats">Pair %1$d · %2$d ms · %3$s</string>
     <string name="share">Share with Vision</string>
     <string name="unshare">Stop sharing</string>
+    <string name="scan_open">Room scanner</string>
+    <string name="scan_missing">Native Quest scanner is unavailable.</string>
+    <string name="scan_pair">Create a Quest geometry scan in Vision on the PC. Enter its session and transfer token.</string>
+    <string name="scan_session">Scan session ID</string>
+    <string name="scan_token">Quest transfer token</string>
+    <string name="scan_send">Send saved map</string>
+    <string name="scan_invalid">Map share unavailable. Return to the scanner.</string>
+    <string name="scan_pair_invalid">Enter a valid session and Quest transfer token.</string>
+    <string name="scan_sending">Sending map…</string>
+    <string name="scan_progress">Sent %1$d / %2$d bytes</string>
+    <string name="scan_received">Vision received %1$s / %2$s. Review and finish on the PC.</string>
+    <string name="scan_failed">Transfer failed. Check the pairing, Wi-Fi and scan status. You can retry.</string>
+    <string name="scan_menu">Venom XR menu</string>
 </resources>

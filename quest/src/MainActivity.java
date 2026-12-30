@@ -43,6 +43,18 @@ public final class MainActivity extends Activity implements ServiceConnection {
         panel.addView(status);
         panel.addView(retry);
         panel.addView(vision);
+        Button scanner = new Button(this);
+        scanner.setText(R.string.scan_open);
+        scanner.setOnClickListener(v -> {
+            Intent intent = getPackageManager().getLaunchIntentForPackage("pl.venom.xr.scan");
+            if (intent == null) {
+                status.setText(R.string.scan_missing);
+                return;
+            }
+            try { startActivity(intent); }
+            catch (ActivityNotFoundException | SecurityException e) { status.setText(R.string.scan_missing); }
+        });
+        panel.addView(scanner);
         TextView hint = new TextView(this);
         hint.setGravity(Gravity.CENTER);
         hint.setText(R.string.hint);
