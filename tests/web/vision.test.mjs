@@ -7,7 +7,7 @@ const bundle = await build({
   stdin: { contents: 'export * from "./hud-vision"; export * from "./quest-vision"; export * from "./catalog-presentation";', resolveDir: process.cwd() + "/web-next" },
   platform: "node", format: "esm", bundle: true, write: false,
 });
-const { hudVision, cameraView, previewSize, catalogObject, safePresentation, shortName } = await import(
+const { hudVision, cameraView, previewSize, catalogObject, safePresentation, shortName, semanticObjectName } = await import(
   "data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"),
 );
 
@@ -27,7 +27,7 @@ for (const source of ["rider", "loona"]) {
     const input = source === "rider" ? { width: 320, height: 240 }
       : { videoWidth: 320, videoHeight: 240, readyState: 3, paused: false, ended: false };
     const seen = [], boxes = [], messages = [], labels = [];
-    globalThis.document = { createElement: () => ({
+    globalThis.document = { documentElement: { lang: "pl" }, createElement: () => ({
       getContext: () => ({ drawImage: node => seen.push(node) }),
       toDataURL: () => "data:image/jpeg;base64,AABB",
     }) };
@@ -108,7 +108,7 @@ for (const [language, state, detail, motions = []] of [
   ["pl", "no-frame", "Brak obrazu"],
 ]) {
   test("Vision motion and image quality status · " + state, async t => {
-    globalThis.document = { createElement: () => ({
+    globalThis.document = { documentElement: { lang: "pl" }, createElement: () => ({
       getContext: () => ({ drawImage() {} }),
       toDataURL: () => "data:image/jpeg;base64,AABB",
     }) };
@@ -151,4 +151,15 @@ test("catalogue labels require an explicit current frame and confirmed decision"
     assert.equal(next.label,"chair");
   }
   assert.equal(Array.from(shortName("😀".repeat(40))).length,32);
+});
+
+
+test("Vision category labels from the shared producer survive XR presentation with an older host contract", () => {
+  const object = { label: "chair", category_id: "chair", category_labels: { pl: "Krzesło", en: "Chair", de: "Stuhl" } };
+  const presented = safePresentation({ objects: [object] }, false).objects[0];
+  assert.equal(semanticObjectName(presented, "pl-PL"), "Krzesło");
+  assert.equal(semanticObjectName(presented, "en-US"), "Chair");
+  assert.equal(semanticObjectName(presented, "de-DE"), "Stuhl");
+  assert.equal(semanticObjectName(presented, "fr"), "chair");
+  assert.equal(semanticObjectName({ label: "chair" }, "pl"), "chair");
 });
