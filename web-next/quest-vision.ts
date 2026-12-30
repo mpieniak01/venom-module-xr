@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { drawVisionResult, startVisionStream, type VisionResult } from "@/lib/optional-modules/vision-stream";
+import {safePresentation} from "./catalog-presentation";
 
 type Sensor = { width: number; height: number };
 type CameraView = XRView & { camera?: Sensor };
@@ -111,7 +112,7 @@ export async function viewQuestCamera(session: XRSession, exitHint: string) {
             stop ??= startVisionStream({
               source: "quest",
               getFrame: () => fresh && performance.now() - last < 500 ? raw : null,
-              onResult: result => { latest = result; },
+              onResult: result => { latest = safePresentation(result, false); },
             });
             preview.width = raw.width;
             preview.height = raw.height + 38;

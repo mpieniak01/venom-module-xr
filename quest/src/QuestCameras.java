@@ -5,6 +5,8 @@ import android.hardware.camera2.*;
 import android.media.Image;
 import android.media.ImageReader;
 import android.os.*;
+import android.provider.Settings;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import android.util.Base64;
 import android.util.Log;
 import android.util.Size;
@@ -29,6 +31,8 @@ final class QuestCameras {
     private final JSONObject calibration = new JSONObject();
     private final String session = UUID.randomUUID().toString();
     private final VisionActivity screen;
+    private final String deviceId;
+    private volatile boolean observationCapable;
     private final Runnable timeout = () -> fail(R.string.sync);
     private volatile boolean closed, busy;
     private volatile HttpsURLConnection connection;
@@ -44,6 +48,7 @@ final class QuestCameras {
 
     QuestCameras(VisionActivity activity) {
         screen = activity;
+        deviceId = deviceIdentity(activity);
         manager = screen.getSystemService(CameraManager.class);
         thread.start();
         handler = new Handler(thread.getLooper());
@@ -67,6 +72,17 @@ final class QuestCameras {
                 fail(R.string.unavailable);
             }
         });
+    }
+
+    private static String deviceIdentity(VisionActivity activity) {
+        try {
+            String androidId = Settings.Secure.getString(activity.getContentResolver(), Settings.Secure.ANDROID_ID);
+            if (androidId != null && androidId.matches("[0-9a-fA-F]{1,16}") && !androidId.matches("0+"))
+                return CatalogLabel.sha256(("venom.quest.camera2:" + androidId).getBytes(UTF_8));
+        } catch (SecurityException unavailable) {
+            // Camera analysis remains usable without a physical identity.
+        }
+        return null;
     }
 
     private static int metadata(CameraCharacteristics c, String key) {
@@ -160,6 +176,9 @@ final class QuestCameras {
                 .put("session_id",session).put("sequence",n).put("camera2",calibration)
                 .put("captured_ms",left/1e6).put("timestamps",new JSONObject().put("right",right/1e6))
                 .put("rgb",jpeg(frames[0])).put("right",jpeg(frames[1]));
+            if (observationCapable && deviceId != null) {
+                packet.put("device_id", deviceId).put("transport_epoch", session);
+            }
             releaseFrames();
             uploader.execute(() -> send(packet,n,now));
         } catch (Exception e) {
@@ -176,10 +195,15 @@ final class QuestCameras {
             if (key != null) connection.setRequestProperty("X-Vision-View", key);
             if (closed) return;
             VisionResult result = VisionResult.fetch(connection,packet,session,n);
+            observationCapable = result.observationCapable;
             long elapsed = SystemClock.elapsedRealtime() - start;
             if (!closed && elapsed < 1800) screen.render(this,result,n,elapsed);
         } catch (VisionResult.HttpError e) {
-            if (!closed) screen.error(this,screen.getString(R.string.http,e.code));
+            if (e.code == 422 && packet.has("device_id")) {
+                // A server rollback can reject the optional metadata. Resume legacy
+                // sampling with the next frame and renegotiate on a valid response.
+                observationCapable = false;
+            } else if (!closed) screen.error(this,screen.getString(R.string.http,e.code));
         } catch (Exception e) {
             if (!closed) {
                 Log.w(TAG,"Upload failed " + e.getClass().getSimpleName());

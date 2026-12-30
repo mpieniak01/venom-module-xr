@@ -29,8 +29,31 @@ type TransferView = {
   status: string;
   progress: {seq: number} | null;
   transfer: {next_seq: number; received_bytes: number; committed_sha256: string | null; chunk_count: number | null; format: string | null};
-  map: {map_id: string; revision: string} | null;
+  map: {map_id: string; revision: string; sha256?: string} | null;
 };
+
+export type MapReceipt = {
+  sessionId: string;
+  mapId: string;
+  revision: string;
+  status: "pending" | "published";
+};
+
+// A receipt after reconnect comes from Vision's committed transfer record.
+// The upload path additionally verifies the digest against the local bytes.
+export function mapReceipt(view: TransferView): MapReceipt {
+  const {transfer, map} = view;
+  if (!transfer.committed_sha256 || !/^[a-f0-9]{64}$/.test(transfer.committed_sha256) ||
+      !Number.isInteger(transfer.chunk_count) || !Number.isInteger(transfer.received_bytes) || transfer.received_bytes <= 0 ||
+      transfer.received_bytes > MAP_BYTES || transfer.chunk_count !== Math.ceil(transfer.received_bytes / CHUNK_BYTES) ||
+      transfer.next_seq !== transfer.chunk_count || transfer.format !== "map" ||
+      !map || typeof map.map_id !== "string" || typeof map.revision !== "string" ||
+      !MAP_ID.test(map.map_id) || !MAP_ID.test(map.revision) ||
+      view.session_status === "cancelled" || !["ready", "published"].includes(view.status))
+    throw new TransferError("conflict");
+  return {sessionId: view.session_id, mapId: map.map_id, revision: map.revision,
+    status: view.status === "published" ? "published" : "pending"};
+}
 
 export function poseProgress(pose: XRViewerPose | null | undefined, frameId: string, time: number): PoseProgress {
   const basis = {frame_id: frameId, monotonic_ms: Math.round(time), clock_id: "webxr-frame-monotonic" as const};
@@ -114,7 +137,10 @@ export class QuestScanTransfer {
   private read() { return this.call("transfer","GET"); }
   async pair() {
     const view = await this.read();
-    if (view.session_status !== "open") throw new TransferError("closed");
+    if (view.session_status !== "open") {
+      if (view.session_status === "cancelled" || !view.transfer.committed_sha256) throw new TransferError("closed");
+      mapReceipt(view);
+    }
     return view;
   }
   private async postProgress(view: TransferView, progress: Progress) {
@@ -165,11 +191,9 @@ export class QuestScanTransfer {
     return confirmed;
   }
   private verify(view: TransferView, hash: string, count: number, bytes: number) {
+    mapReceipt(view);
     if (view.transfer.committed_sha256 !== hash || view.transfer.chunk_count !== count ||
-        view.transfer.next_seq !== count || view.transfer.received_bytes !== bytes || view.transfer.format !== "map" ||
-        typeof view.map?.map_id !== "string" || !MAP_ID.test(view.map.map_id) ||
-        typeof view.map.revision !== "string" || !MAP_ID.test(view.map.revision) ||
-        !["ready","published"].includes(view.status))
+        view.transfer.received_bytes !== bytes)
       throw new TransferError("conflict");
   }
 }

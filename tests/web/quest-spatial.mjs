@@ -227,6 +227,7 @@ try {
   let progress = null;
   let committed = null;
   let commitWrites = 0;
+  let published = false;
   let interrupted = false;
   const transferToken = "smx2_" + "a".repeat(43);
   const digest = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -257,7 +258,7 @@ try {
       commitWrites++;
     }
     await route.fulfill({ contentType:"application/json", body:JSON.stringify({
-      session_id:"fixture-session",source:"quest",session_status:"open",status:committed?"ready":"waiting",
+      session_id:"fixture-session",source:"quest",session_status:published?"finished":"open",status:published?"published":committed?"ready":"waiting",
       progress,transfer:{next_seq:chunks.length,received_bytes:chunks.reduce((n,chunk)=>n+chunk.length,0),
         committed_sha256:committed,chunk_count:committed?chunks.length:null,format:committed?"map":null},
       map:committed?{map_id:"scan-fixture-session-quest",revision:"staged"}:null,
@@ -282,11 +283,29 @@ try {
   await page.locator("[data-scan-upload]").click();
   await page.locator('[data-scan-connection="pending"]').waitFor();
   assert.equal(commitWrites,1);
+  assert.equal(await page.locator("[data-receipt-session]").textContent(),"fixture-session");
+  assert.equal(await page.locator("[data-receipt-map]").textContent(),"scan-fixture-session-quest");
+  assert.equal(await page.locator("[data-receipt-revision]").textContent(),"staged");
+  assert.equal(await page.locator("[data-receipt-path]").textContent(),"/vision?map=scan-fixture-session-quest&revision=staged");
   const stagedMap = await getFile("Pobierz mapę JSON");
   assert.deepEqual(JSON.parse(Buffer.concat(chunks).toString()),stagedMap.document);
   assert.equal(progress.frame_id,stagedMap.document.frame.id);
   assert.equal(progress.clock_id,"webxr-frame-monotonic");
   assert.equal(progress.pose.kind,"headset");
+  await page.evaluate(() => window.mountXR("en"));
+  await page.locator("[data-scan-token]").fill(transferToken);
+  await page.locator("[data-scan-pair]").click();
+  await page.locator('[data-scan-connection="pending"]').waitFor();
+  assert.equal(await page.locator("[data-receipt-map]").textContent(),"scan-fixture-session-quest");
+  assert.equal(await page.locator("[data-scan-token]").inputValue(),"");
+  assert.equal(commitWrites,1);
+  published = true;
+  await page.evaluate(() => window.mountXR("de"));
+  await page.locator("[data-scan-token]").fill(transferToken);
+  await page.locator("[data-scan-pair]").click();
+  await page.locator('[data-scan-connection="published"]').waitFor();
+  assert.equal(await page.getByRole("link",{name:"Karte in Vision öffnen"}).getAttribute("href"),"/vision?map=scan-fixture-session-quest&revision=staged");
+  assert.equal(commitWrites,1);
   assert.deepEqual(errors,[]);
   console.log("Quest Vision transfer: token pairing, local pose, interrupted upload, hash retry, commit and pending readback");
 
