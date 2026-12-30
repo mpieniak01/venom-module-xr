@@ -1,6 +1,14 @@
 package pl.venom.xr;
 
+import java.io.EOFException;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.security.cert.CertificateException;
+import java.security.cert.CertPathValidatorException;
 import java.util.List;
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLHandshakeException;
+import javax.net.ssl.SSLPeerUnverifiedException;
 
 public final class QuestSessionTest {
     private static void check(boolean passed) {
@@ -10,7 +18,26 @@ public final class QuestSessionTest {
     private static final List<String> SCOPES = List.of("local", "private", "operator");
     private static final List<String> PROFILES = List.of("stereo_640", "stereo_1280", "rgb_640", "rgb_1280");
 
+    private static void tlsFailures() {
+        SSLHandshakeException reset = new SSLHandshakeException("I/O error during system call, Connection reset by peer");
+        check(QuestSession.retryableTls(reset));
+        check(QuestSession.retryableTls(new SSLException("TLS write failed", new SocketException("Broken pipe"))));
+        check(QuestSession.retryableTls(new SSLException(new EOFException())));
+        check(QuestSession.retryableTls(new SSLException(new SocketTimeoutException())));
+        check(QuestSession.retryableTls(new SSLException("Socket closed")));
+        check(!QuestSession.retryableTls(new SSLException("Unsupported TLS protocol")));
+        check(!QuestSession.retryableTls(new SSLHandshakeException("Trust anchor not found for certification path")));
+        check(!QuestSession.retryableTls(new SSLPeerUnverifiedException("Hostname mismatch")));
+        SSLHandshakeException certificate = new SSLHandshakeException("Connection reset");
+        certificate.initCause(new CertificateException("Certificate verification failed"));
+        check(!QuestSession.retryableTls(certificate));
+        SSLHandshakeException certPath = new SSLHandshakeException("TLS handshake failed");
+        certPath.initCause(new CertPathValidatorException("Certificate rejected", new SocketException("Connection reset")));
+        check(!QuestSession.retryableTls(certPath));
+    }
+
     public static void main(String[] args) {
+        tlsFailures();
         for (QuestSession.Scope scope : QuestSession.Scope.values()) {
             for (QuestSession.Profile profile : QuestSession.Profile.values()) {
                 QuestSession session = new QuestSession(scope, profile);
@@ -54,6 +81,6 @@ public final class QuestSessionTest {
         QuestSession first = new QuestSession(QuestSession.Scope.PRIVATE, QuestSession.Profile.RGB_640);
         QuestSession second = new QuestSession(QuestSession.Scope.PRIVATE, QuestSession.Profile.RGB_1280);
         check(!first.viewKey.equals(second.viewKey));
-        System.out.println("Quest session scope, negotiated profiles, retry and revocation checks passed");
+        System.out.println("Quest session scope, negotiated profiles, TLS retry and revocation checks passed");
     }
 }

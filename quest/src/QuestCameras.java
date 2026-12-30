@@ -63,7 +63,7 @@ final class QuestCameras {
             } catch (VisionResult.ProtocolError | JSONException e) {
                 fail(R.string.capability);
             } catch (SSLException e) {
-                fail(R.string.cert);
+                fail(QuestSession.retryableTls(e) ? R.string.network : R.string.cert);
             } catch (IOException e) {
                 fail(R.string.network);
             }
@@ -303,7 +303,8 @@ final class QuestCameras {
         } catch (VisionResult.ProtocolError | JSONException e) {
             fail(R.string.capability);
         } catch (SSLException e) {
-            fail(R.string.cert);
+            if (QuestSession.retryableTls(e)) retry();
+            else fail(R.string.cert);
         } catch (IOException e) {
             retry();
         } finally {
@@ -335,7 +336,8 @@ final class QuestCameras {
         } catch (VisionResult.ProtocolError | JSONException e) {
             fail(R.string.capability);
         } catch (SSLException e) {
-            fail(R.string.cert);
+            if (QuestSession.retryableTls(e)) retry();
+            else fail(R.string.cert);
         } catch (IOException e) {
             retry();
         } finally {
