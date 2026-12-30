@@ -13,6 +13,10 @@ public final class CatalogLabelTest {
             equal(null, CatalogLabel.confirmedName(status, "lamp_1", "Desk lamp", 4));
         equal(null, CatalogLabel.confirmedName("confirmed", "../lamp", "Desk lamp", 4));
         equal(null, CatalogLabel.confirmedName("confirmed", "lamp_1", " ", 4));
+        equal(null, CatalogLabel.confirmedName("confirmed", "lamp_1", "\u00A0", 4));
+        equal(null, CatalogLabel.confirmedName("confirmed", "lamp_1", "\u2003", 4));
+        equal(null, CatalogLabel.confirmedName("confirmed", "lamp_1", "\uFEFF", 4));
+        equal("Desk\u00A0lamp", CatalogLabel.confirmedName("confirmed", "lamp_1", "Desk\u00A0lamp", 4));
         equal(null, CatalogLabel.confirmedName("confirmed", "lamp_1", "Desk lamp", 1.25));
         equal(null, CatalogLabel.confirmedName("confirmed", "lamp_1", "Desk lamp", Double.NaN));
         equal(null, CatalogLabel.confirmedName("confirmed", "lamp_1", "Desk lamp", "4"));
