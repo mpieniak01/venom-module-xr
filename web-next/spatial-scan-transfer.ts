@@ -197,3 +197,33 @@ export class QuestScanTransfer {
       throw new TransferError("conflict");
   }
 }
+
+
+
+/** The PC operator authorizes this request; credentials stay in browser memory. */
+export async function requestQuestPairing(signal: AbortSignal): Promise<{sessionId: string; token: string}> {
+  const claim = Array.from(crypto.getRandomValues(new Uint8Array(32)), value => value.toString(16).padStart(2, "0")).join("");
+  async function post(route: "request" | "poll", body: object) {
+    const response = await fetch(ROOT + "/quest-pairing/" + route, {
+      method: "POST", cache: "no-store", credentials: "same-origin", redirect: "error",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
+    });
+    if (!response.ok) throw new TransferError(response.status === 403 ? "denied" : "failed");
+    return response.json();
+  }
+  const registered = await post("request", {claim, device: "web"});
+  if (typeof registered.request_id !== "string" || !/^[a-f0-9]{32}$/.test(registered.request_id)) throw new TransferError("invalid");
+  const deadline = Date.now() + 5 * 60 * 1000;
+  while (!signal.aborted && Date.now() < deadline) {
+    const value = await post("poll", {request_id: registered.request_id, claim});
+    if (value.status === "approved") {
+      if (typeof value.session_id !== "string" || !ID.test(value.session_id) ||
+          typeof value.token !== "string" || !TOKEN.test(value.token)) throw new TransferError("invalid");
+      return {sessionId: value.session_id, token: value.token};
+    }
+    if (value.status !== "waiting") throw new TransferError("invalid");
+    await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+  throw new TransferError("denied");
+}

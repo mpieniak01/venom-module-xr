@@ -51,7 +51,7 @@ namespace Venom.QuestScanner
             }
             else if (phase == HardwarePhase.Complete)
             {
-                Hud.text = "3/3  ZAPIS MAPY\n" + text + "\nB · przekaż do Venom   A · nowy skan";
+                Hud.text = "3/3  ZAPIS MAPY\n" + text + "\nB · ponów przekazanie   A · nowy skan";
                 guide?.Highlight("B", "A");
             }
             else if (phase == HardwarePhase.Setup || phase == HardwarePhase.Reading)
@@ -155,7 +155,7 @@ namespace Venom.QuestScanner
             {
                 setupArmed = false;
                 observationMenu = true;
-                observationMode = EnvironmentObservation.Mode.Depth;
+                observationMode = EnvironmentObservation.Mode.Both;
                 guide?.Highlight();
                 Hud.text = "KAMERY · " + observationMode + "\nY / F6 · tryb   A / F7 · udostępnij pomiary i sterowanie\nB / F8 · anuluj";
                 return;
@@ -456,8 +456,9 @@ namespace Venom.QuestScanner
                 File.WriteAllText(Path.Combine(Application.persistentDataPath, poses), PoseHeader + "\n" + string.Join("\n", poseRows));
                 lastSavedMap = file;
                 phase = HardwarePhase.Complete;
-                Status("Mapa i pozycje zapisane w goglach.\n" + file.Substring(0, 14));
+                Status("Mapa i pozycje zapisane w goglach.");
                 Debug.Log($"VENOM_SCANNER: hardware complete map={file}; poses={poses}; layers={snapshot.Layers.Count}; tracked_samples={trackedSamples}");
+                SendToVenom();
             }
             catch (Exception ex) { Debug.LogWarning(ex); Status("Nie udało się zapisać mapy. Spróbuj ponownie."); }
         }
@@ -478,7 +479,7 @@ namespace Venom.QuestScanner
                 intent.Call<AndroidJavaObject>("setDataAndType", uri, "application/json")?.Dispose();
                 intent.Call<AndroidJavaObject>("addFlags", 1)?.Dispose(); // FLAG_GRANT_READ_URI_PERMISSION
                 activity.Call("startActivity", intent);
-                Status("Mapa zapisana. Dokończ parowanie w Venom XR.");
+                Status("Mapa zapisana. Sprawdź odbiór w Vision na komputerze.");
             }
             catch (Exception ex)
             {

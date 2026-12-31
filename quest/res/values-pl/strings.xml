@@ -25,7 +25,7 @@
     <string name="unshare">Zakończ udostępnianie</string>
     <string name="scan_open">Skaner pomieszczeń</string>
     <string name="scan_missing">Brak natywnego skanera Questa.</string>
-    <string name="scan_pair">Utwórz skan geometrii Quest w Vision na komputerze. Wpisz sesję i token transferu.</string>
+    <string name="scan_pair">Mapa zapisana. Zatwierdź jej odbiór w Vision na komputerze.</string>
     <string name="scan_session">Identyfikator sesji skanu</string>
     <string name="scan_token">Token transferu Quest</string>
     <string name="scan_send">Wyślij zapisaną mapę</string>
@@ -50,4 +50,5 @@
     <string name="capability">Serwer Venoma nie obsługuje wybranej sesji. Zaktualizuj Vision i spróbuj ponownie.</string>
     <string name="retrying_network">Przerwane połączenie · ponawiam w tej sesji…</string>
     <string name="permission_ready">Zgoda na kamerę udzielona. Wybierz Włącz kamery.</string>
+    <string name="scan_received_simple">Mapa odebrana. Sprawdź ją w Vision na komputerze.</string>
 </resources>

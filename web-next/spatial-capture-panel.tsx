@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { collectQuestScene, startFailure } from "./spatial-capture-session";
 import { captureMessage, spatialCaptureLabels, type CaptureStage } from "./spatial-capture-labels";
-import { QuestScanTransfer, TransferError, mapReceipt, type MapReceipt, type Progress } from "./spatial-scan-transfer";
+import { QuestScanTransfer, TransferError, mapReceipt, requestQuestPairing, type MapReceipt, type Progress } from "./spatial-scan-transfer";
 import { connectionLabel, transferLabels, type ConnectionState } from "./spatial-transfer-labels";
 import type { SceneCapture } from "./spatial-capture";
 import { scanGuide, scanStep } from "./scan-guide";
@@ -34,6 +34,9 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
   const [words, setWords] = useState(() => transferLabels("pl"));
   const controller = useRef<AbortController | null>(null);
   const transfer = useRef<QuestScanTransfer | null>(null);
+  const autoPair = useRef<AbortController | null>(null);
+  const captureRef = useRef<SceneCapture | null>(null);
+  const [autoPairState, setAutoPairState] = useState<"idle" | "waiting" | "failed">("idle");
   const connection = useRef<ConnectionState>("manual");
   const [connectionState, setConnectionState] = useState<ConnectionState>("manual");
   const [showConnection, setShowConnection] = useState(false);
@@ -61,7 +64,6 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
     const requested = new URLSearchParams(location.search).get("session") ?? "";
     if (/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(requested)) {
       setSessionId(requested);
-      setShowConnection(true);
     }
     let mounted = true;
     const detect = async () => {
@@ -79,6 +81,8 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
       controller.current = null;
       transfer.current?.dispose();
       transfer.current = null;
+      autoPair.current?.abort();
+      autoPair.current = null;
     };
   }, []);
   useEffect(() => {
@@ -97,20 +101,21 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
     setReceipt(null);
     changeConnection("manual");
   }
-  async function pair() {
-    if (busy || connection.current === "pairing" || connection.current === "uploading") return;
+  async function pair(id = sessionId.trim(), secret = token.trim(), automatic = false) {
+    if ((!automatic && busy) || transfer.current || connection.current === "pairing" || connection.current === "uploading") return;
+    if (!automatic) { autoPair.current?.abort(); autoPair.current = null; setAutoPairState("idle"); }
     disconnect();
     let client;
     try {
-      client = new QuestScanTransfer(sessionId.trim(), token.trim());
+      client = new QuestScanTransfer(id, secret);
       transfer.current = client;
       changeConnection("pairing");
       const view = await client.pair();
       if (transfer.current !== client) return;
       if (view.transfer.committed_sha256) {
-        if (capture) {
+        if (captureRef.current) {
           // A retained local capture must match the previously received bytes.
-          const verified = await client.upload(capture, () => {});
+          const verified = await client.upload(captureRef.current, () => {});
           if (transfer.current !== client) return;
           const next = mapReceipt(verified);
           setReceipt(next);
@@ -123,6 +128,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
       } else {
         changeConnection("paired");
         report({status:"ready"});
+        if (automatic && captureRef.current) void upload(captureRef.current);
       }
     } catch (error) {
       if (!client || transfer.current === client) {
@@ -130,6 +136,22 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
         transfer.current = null;
         showError(error);
       }
+    }
+  }
+  async function autoConnect() {
+    if (autoPair.current || transfer.current) return;
+    const request = new AbortController();
+    autoPair.current = request;
+    setAutoPairState("waiting");
+    try {
+      const credentials = await requestQuestPairing(request.signal);
+      if (request.signal.aborted) return;
+      setAutoPairState("idle");
+      await pair(credentials.sessionId, credentials.token, true);
+    } catch {
+      if (!request.signal.aborted) setAutoPairState("failed");
+    } finally {
+      if (autoPair.current === request) autoPair.current = null;
     }
   }
   function report(progress: Progress) {
@@ -162,8 +184,10 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
         ["pairing","uploading","pending","published"].includes(connection.current)) return;
     const operation = new AbortController();
     controller.current = operation;
+    captureRef.current = null;
     setCapture(null);
     setRoomCaptured(false);
+    if (!transfer.current) void autoConnect();
     setBusy(true);
     setStage("starting");
     let session: XRSession | null = null;
@@ -181,8 +205,8 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
           setStage(value);
           if (value === "captured") setRoomCaptured(true);
         }
-      }, labels, guide, transfer.current ? report : undefined);
-      if (!operation.signal.aborted) setCapture(result);
+      }, labels, guide, report);
+      if (!operation.signal.aborted) { captureRef.current = result; setCapture(result); }
     } catch (error) {
       if (!operation.signal.aborted) setStage(startFailure(error));
     } finally {
@@ -193,11 +217,14 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
         if (operation.signal.aborted) setStage("cancelled");
         if (operation.signal.aborted || !result) {
           setRoomCaptured(false);
+          autoPair.current?.abort();
+          autoPair.current = null;
+          setAutoPairState("idle");
           report({status:"paused",reason:"quest_capture_ended"});
         }
       }
     }
-    if (result && !operation.signal.aborted) void upload(result);
+    if (result && !operation.signal.aborted && ["paired","network"].includes(connection.current)) void upload(result);
   }
 
   const pairing = connectionState === "pairing";
@@ -236,9 +263,14 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
           {busy && <button type="button" style={button} onClick={() => controller.current?.abort()}>{labels.cancel}</button>}
           <button type="button" style={button} disabled={locked} onClick={onBack}>{labels.back}</button>
         </div>
+        {autoPairState === "waiting" && <p role="status">{words.autoWaiting}</p>}
+        {autoPairState === "failed" && !transfer.current && <div role="status">
+          <p>{words.autoFailed}</p>
+          <button type="button" style={button} onClick={() => void autoConnect()}>{words.autoRetry}</button>
+        </div>}
         <details open={showConnection} onToggle={event => setShowConnection(event.currentTarget.open)}
           style={{ marginBottom: 16, border: "1px solid #26465a", borderRadius: 10, padding: 12 }}>
-          <summary style={{ cursor: "pointer", textAlign: "left", fontWeight: 600 }}>{words.title}
+          <summary style={{ cursor: "pointer", textAlign: "left", fontWeight: 600 }}>{words.advanced}
             {!showConnection && connectionState !== "manual" && " · " + connectionLabel(words, connectionState)}
           </summary>
           <p>{words.instructions}</p>
@@ -252,9 +284,9 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
             onClick={() => void pair()}>{words.pair}</button>
           {(transfer.current || pairing) && <button type="button" style={button} data-scan-disconnect disabled={busy}
             onClick={disconnect}>{words.disconnect}</button>}
-          <p data-scan-connection={connectionState} role="status">{connectionLabel(words, connectionState)}
-            {sentBytes[1] > 0 && " · " + Math.floor(100 * sentBytes[0] / sentBytes[1]) + "%"}</p>
         </details>
+        {connectionState !== "manual" && <p data-scan-connection={connectionState} role="status">{connectionLabel(words, connectionState)}
+          {sentBytes[1] > 0 && " · " + Math.floor(100 * sentBytes[0] / sentBytes[1]) + "%"}</p>}
         {stage && <p role="status" data-capture-stage={stage}>{captureMessage(labels, stage)}</p>}
         {receipt && <section data-scan-receipt="" style={{ border: "1px solid #61f1cf", borderRadius: 10, padding: 14, marginBottom: 16 }}>
           <h2>{words.receipt}</h2>

@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.content.pm.ProviderInfo;
 import android.net.Uri;
 import android.os.Bundle;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -19,7 +18,7 @@ public final class ScanImportActivity extends Activity {
     private static final String AUTHORITY = SCANNER + ".maps";
     private TextView status;
     private Button send;
-    private EditText session, token;
+    private ScanPairing pairing = new ScanPairing();
     private Thread worker;
     private Uri map;
 
@@ -36,24 +35,8 @@ public final class ScanImportActivity extends Activity {
         status.setText(map == null ? R.string.scan_invalid : R.string.scan_pair);
         panel.addView(status);
         if (map != null) {
-            TextView filename = new TextView(this);
-            filename.setText(map.getLastPathSegment());
-            panel.addView(filename);
-            session = new EditText(this);
-            session.setHint(R.string.scan_session);
-            session.setSingleLine(true);
-            session.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-            session.setSaveEnabled(false);
-            panel.addView(session, -1, -2);
-            token = new EditText(this);
-            token.setHint(R.string.scan_token);
-            token.setSingleLine(true);
-            token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            token.setSaveEnabled(false);
-            token.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-            panel.addView(token, -1, -2);
             send = new Button(this);
-            send.setText(R.string.scan_send);
+            send.setText(R.string.retry);
             send.setOnClickListener(v -> upload());
             panel.addView(send);
         }
@@ -72,6 +55,7 @@ public final class ScanImportActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(panel);
         setContentView(scroll);
+        if (map != null) upload();
     }
 
     private Uri source(Intent intent) {
@@ -89,35 +73,27 @@ public final class ScanImportActivity extends Activity {
 
     private void upload() {
         if (worker != null) return;
-        String id = session.getText().toString().trim();
-        String secret = token.getText().toString().trim();
-        if (!ScanTransfer.sessionId(id) || !ScanTransfer.token(secret)) {
-            status.setText(R.string.scan_pair_invalid);
-            return;
-        }
         send.setEnabled(false);
-        session.setEnabled(false);
-        token.setEnabled(false);
-        status.setText(R.string.scan_sending);
+        status.setText(R.string.scan_pair);
         worker = new Thread(() -> {
             try {
                 byte[] bytes;
                 try (InputStream input = getContentResolver().openInputStream(map)) {
                     bytes = ScanHttp.readBounded(input, ScanTransfer.MAP_BYTES);
                 }
-                ScanTransfer.View receipt = ScanTransfer.upload(id, bytes, new ScanHttp(id, secret),
+                pairing.awaitApproval();
+                update(() -> status.setText(R.string.scan_sending));
+                ScanTransfer.upload(pairing.sessionId(), bytes, pairing.transport(),
                     (sent, total) -> update(() -> status.setText(getString(R.string.scan_progress, sent, total))));
                 update(() -> {
                     worker = null;
-                    token.setText("");
-                    status.setText(getString(R.string.scan_received, receipt.mapId, receipt.revision));
+                    status.setText(R.string.scan_received_simple);
                 });
             } catch (IOException | SecurityException error) {
                 update(() -> {
                     worker = null;
                     send.setEnabled(true);
-                    session.setEnabled(true);
-                    token.setEnabled(true);
+                    if (error instanceof ScanPairing.Expired || error instanceof ScanHttp.Denied) pairing = new ScanPairing();
                     status.setText(error instanceof SSLException ? R.string.cert : R.string.scan_failed);
                 });
             }

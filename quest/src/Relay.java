@@ -78,7 +78,7 @@ final class Relay {
     }
 
     static HttpsURLConnection scan(String method, String path) throws IOException {
-        if (!scanTransfer(method, path)) throw new IOException("Scanner route denied");
+        if (!scanTransfer(method, path) && !scanPairing(method, path)) throw new IOException("Scanner route denied");
         HttpsURLConnection conn = connect(path);
         conn.setRequestMethod(method);
         conn.setRequestProperty("Accept", "application/json");
@@ -103,6 +103,10 @@ final class Relay {
             || path.matches(base + "chunks\\?source=quest&seq=(0|[1-9][0-9]?|1[01][0-9]|12[0-7])");
     }
 
+    private static boolean scanPairing(String method, String path) {
+        return "POST".equals(method) && path.matches("/api/vision/v1/scans/quest-pairing/(request|poll)");
+    }
+
     private static boolean scanHome(String path) {
         return path.matches("/xr\\?quest=1&session=[A-Za-z0-9][A-Za-z0-9_-]{0,63}");
     }
@@ -110,7 +114,7 @@ final class Relay {
     static boolean allowed(String method, String path) {
         String route = path.split("\\?", 2)[0];
         if (route.contains("..") || route.contains("\\") || path.contains("#")) return false;
-        if (scanTransfer(method, path)) return true;
+        if (scanTransfer(method, path) || scanPairing(method, path)) return true;
         switch (method) {
             case "GET":
                 return route.matches("/api/v1/rider/(status|config|camera/raw|camera/pipeline)")
@@ -209,6 +213,10 @@ final class Relay {
         catch (NumberFormatException invalid) { reply(out, 400, ""); return; }
         if (length < 0 || length > 1048576 || (!write && length > 0)) {
             reply(out, 413, "");
+            return;
+        }
+        if (scanPairing(method, path) && (length > 4096 || !"application/json".equals(headers.get("Content-Type")))) {
+            reply(out, 400, "");
             return;
         }
         byte[] body = new byte[length];

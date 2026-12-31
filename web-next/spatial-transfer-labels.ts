@@ -2,6 +2,7 @@ import type { TransferIssue } from "./spatial-scan-transfer";
 
 const entries = {
  pl: {
+  advanced:"Połączenie awaryjne", autoWaiting:"Zatwierdź połączenie w Vision na komputerze.", autoFailed:"Brak połączenia z Vision. Skan możesz zapisać w goglach.", autoRetry:"Ponów połączenie",
   title:"Połączenie z Vision", session:"Identyfikator skanu", token:"Kod połączenia Quest (z Vision)", pair:"Połącz", disconnect:"Rozłącz",
   instructions:"Połącz, aby po zakończeniu skanu wysłać mapę do Vision.",
   receipt:"Kontynuuj na PC", openMap:"Otwórz mapę w Vision", mapId:"Identyfikator mapy", revision:"Rewizja",
@@ -12,6 +13,7 @@ const entries = {
   issues:{invalid:"Niepoprawny identyfikator lub token.",denied:"Token wygasł lub brak dostępu. Pobierz token w Vision.",conflict:"Niezgodny transfer. Sprawdź sesję i wybierz właściwy token.",closed:"Sesja Vision jest zamknięta.",network:"Brak odpowiedzi Vision. Możesz ponowić transfer.",failed:"Vision odrzuciło operację."},
  },
  en: {
+  advanced:"Recovery connection", autoWaiting:"Approve the connection in Vision on your computer.", autoFailed:"Vision connection unavailable. You can save the scan on the headset.", autoRetry:"Retry connection",
   title:"Connect to Vision", session:"Scan ID", token:"Quest connection code (from Vision)", pair:"Connect", disconnect:"Disconnect",
   instructions:"Connect to send the map to Vision after scanning.",
   receipt:"Continue on PC", openMap:"Open map in Vision", mapId:"Map ID", revision:"Revision",
@@ -22,6 +24,7 @@ const entries = {
   issues:{invalid:"Invalid ID or token.",denied:"Token expired or access denied. Obtain a token in Vision.",conflict:"Transfer mismatch. Check the session and token.",closed:"Vision session is closed.",network:"Vision did not respond. You can retry the transfer.",failed:"Vision rejected the operation."},
  },
  de: {
+  advanced:"Notfallverbindung", autoWaiting:"Verbindung in Vision am PC bestätigen.", autoFailed:"Keine Vision-Verbindung. Der Scan kann im Headset gespeichert werden.", autoRetry:"Verbindung erneut herstellen",
   title:"Mit Vision verbinden", session:"Scan-ID", token:"Quest-Verbindungscode (aus Vision)", pair:"Verbinden", disconnect:"Trennen",
   instructions:"Verbinden, um die Karte nach dem Scan an Vision zu senden.",
   receipt:"Am PC fortfahren", openMap:"Karte in Vision öffnen", mapId:"Karten-ID", revision:"Revision",
