@@ -162,8 +162,7 @@ def test_transient_error_retries(device, monkeypatch):
 
     with monkeypatch.context() as patch:
         patch.setattr(usb, "publish", offline)
-        with pytest.raises(OSError):
-            listener.poll()
+        assert listener.poll() == "retry"
     assert listener.poll() == "received"
     assert len(imported) == 1
 
@@ -176,8 +175,29 @@ def test_detect_incomplete_pull(device, monkeypatch):
     monkeypatch.setattr(
         listener, "run", lambda *args: b"bad" if "sha256sum" in args else run(*args)
     )
-    assert listener.poll() == "invalid"
+    assert listener.poll() == "retry"
     assert not imported
+    monkeypatch.setattr(listener, "run", run)
+    assert listener.poll() == "received"
+
+
+def test_failed_pair_does_not_block_queue(device, monkeypatch):
+    files, imported, create = device
+    listener = create()
+    files[MARK] = CSV.encode()
+    broken = "quest-" + "0" * 32 + ".ready"
+    files[broken] = CSV.encode()
+    receive = listener.receive
+
+    def flaky(marker):
+        if marker == broken:
+            raise usb.subprocess.CalledProcessError(1, "adb")
+        receive(marker)
+
+    monkeypatch.setattr(listener, "receive", flaky)
+    assert listener.poll() == "retry"
+    assert len(imported) == 1
+    assert broken not in listener.seen
 
 
 def test_monitor_filters_and_recovers(monkeypatch, tmp_path):
@@ -196,13 +216,26 @@ def test_monitor_filters_and_recovers(monkeypatch, tmp_path):
         watch.time, "sleep", lambda _: samples.append(json.loads(path.read_text()))
     )
 
+    events = []
+
+    class Clock:
+        @staticmethod
+        def now(tz):
+            events.append("stamp")
+            return watch_datetime.now(tz)
+
+    watch_datetime = watch.datetime
+    monkeypatch.setattr(watch, "datetime", Clock)
+
     class Listener:
         def poll(self):
+            events.append("poll")
             if not samples:
                 raise OSError("private")
             return "received"
 
     watch.watch(tmp_path, "adb", "SERIAL", 4, Listener())
+    assert events == ["poll", "stamp"] * 2
     assert [s["transfer"] for s in samples] == ["retry", "received"]
     assert samples[1]["tracking"] == "dark"
     assert "private" not in path.read_text()
@@ -241,6 +274,10 @@ def test_local_vision_only(monkeypatch):
         "closed",
     ]
 
+    monkeypatch.setattr(Local, "read", lambda self: b"{")
+    Local.status = 200
+    with pytest.raises(OSError):
+        usb.api("/maps")
     Local.status = 422
     with pytest.raises(ValueError):
         usb.api("/maps/import", {})

@@ -129,12 +129,12 @@ def watch(directory, adb, serial, seconds, receiver=None):
         sample = {"state": state}
         if state in ("mounted", "override", "unmounted", "browser"):
             sample["tracking"] = read_tracking(adb, serial)
-        received = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
         if receiver:
             try:
                 sample["transfer"] = receiver.poll()
             except (OSError, subprocess.SubprocessError, http.client.HTTPException):
                 sample["transfer"] = "retry"
+        received = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
         row = json.dumps({"received": received, **sample})
         with temp.open("x") as stream:
             stream.write(row)

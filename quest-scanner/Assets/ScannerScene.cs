@@ -52,7 +52,7 @@ namespace Venom.QuestScanner
             }
             else if (phase == HardwarePhase.Complete)
             {
-                Hud.text = "3/3  ZAPIS MAPY\n" + text + "\nB · ponów przekazanie   A · nowy odczyt\nY · udostępnij kamery";
+                Hud.text = "3/3  ZAPIS MAPY\n" + text + "\nB · ponów przekazanie   A · nowy odczyt\nY · wybierz kamery";
                 guide?.Highlight("B", "A", "Y");
             }
             else if (phase == HardwarePhase.Setup || phase == HardwarePhase.Reading)
@@ -63,17 +63,17 @@ namespace Venom.QuestScanner
             else if (phase == HardwarePhase.Verify && snapshot != null)
             {
                 Hud.text = "2/3  SPRAWDŹ PRZEDMIOTY\n" + text +
-                    "\nX · zakończ i zapisz   A · odśwież\nB 2× · aktualizuj skan Quest\nY · udostępnij kamery";
+                    "\nX · zakończ i zapisz   A · odśwież\nB 2× · aktualizuj skan Quest\nY · wybierz kamery";
                 guide?.Highlight("X", "A", "B", "Y");
             }
             else if (phase == HardwarePhase.Verify)
             {
-                Hud.text = "1/3  POMIESZCZENIE\n" + text + "\nA · ponów odczyt\nB 2× · wykonaj skan w Quest\nY · udostępnij kamery";
+                Hud.text = "1/3  POMIESZCZENIE\n" + text + "\nA · ponów odczyt\nB 2× · wykonaj skan w Quest\nY · wybierz kamery";
                 guide?.Highlight("A", "B", "Y");
             }
             else
             {
-                Hud.text = "1/3  POMIESZCZENIE\n" + text + "\nA · rozpocznij odczyt pokoju\nY · udostępnij kamery RGB i głębi";
+                Hud.text = "1/3  POMIESZCZENIE\n" + text + "\nA · rozpocznij odczyt pokoju\nY · wybierz kamery RGB i głębi";
                 guide?.Highlight("A", "Y");
             }
         }
@@ -146,14 +146,13 @@ namespace Venom.QuestScanner
                     Status("Kamery zatrzymane.");
                     return;
                 }
-                if (cameraAction == ScannerCameraInput.Action.Start)
+                if (cameraAction == ScannerCameraInput.Action.Open)
                 {
                     setupArmed = false;
                     observationMenu = true;
                     observationMode = EnvironmentObservation.Mode.Both;
-                    BeginObservation();
                 }
-                else if (cameraAction == ScannerCameraInput.Action.Retry)
+                else if (cameraAction == ScannerCameraInput.Action.Confirm)
                     BeginObservation();
                 else if (cameraAction == ScannerCameraInput.Action.Select)
                     observationMode = (EnvironmentObservation.Mode)(((int)observationMode + 1) % 3);
@@ -211,7 +210,7 @@ namespace Venom.QuestScanner
             Hud.text = "KAMERY · " + mode + "\n" + Observation.Status +
                 (Observation.Armed
                     ? "\nB · zatrzymaj i cofnij zgodę"
-                    : "\nA · ponów udostępnienie   X · wybierz tryb\nB · wróć do mapy");
+                    : "\nA · udostępnij   X/Y · zmień tryb\nB · wróć do mapy");
             if (Observation.Armed) guide?.Highlight("B");
             else guide?.Highlight("A", "X", "B");
         }

@@ -124,7 +124,7 @@ or relocation across tracking epochs.
    Return from the pairing activity to the scanner to start a new scan with A,
    or choose Venom XR menu to return directly to the launcher.
 7. Press **Y** (F6 on an external keyboard) to open the experiment. Cycle
-   **Depth**, **RGB** and **Both** with Y/F6. Press **A** (F7) to consent to
+   **Depth**, **RGB** and **Both** with Y/F6 or X. Press **A** (F7) to consent to
    transfer to the local Venom. If a system permission dialog appears, grant
    only the required permission and confirm again. Press **B** (F8) to STOP.
    Leaving the scanner or pausing the app also stops the session. No live

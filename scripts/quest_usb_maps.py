@@ -36,7 +36,10 @@ def api(path, body=None):
             raise ValueError(f"Vision rejected map (HTTP {response.status})")
         if response.status not in (200, 201):
             raise OSError(f"Vision HTTP {response.status}")
-        return json.load(response)
+        try:
+            return json.load(response)
+        except (ValueError, RecursionError) as exc:
+            raise OSError("Malformed Vision response") from exc
     finally:
         connection.close()
 
@@ -147,10 +150,12 @@ class Receiver:
     def pull(self, name, limit):
         path = ROOT + name
         device = ("-s", self.serial)
-        digest = self.run(*device, "shell", "sha256sum", path).split()[0]
+        checksum = self.run(*device, "shell", "sha256sum", path).split()
         data = self.run(*device, "exec-out", "head", "-c", str(limit + 1), path)
-        if len(data) > limit or hashlib.sha256(data).hexdigest().encode() != digest:
-            raise ValueError("Incomplete USB transfer")
+        if len(data) > limit:
+            raise ValueError("USB export too large")
+        if not checksum or hashlib.sha256(data).hexdigest().encode() != checksum[0]:
+            raise OSError("Incomplete USB transfer")
         return data
 
     def receive(self, marker):
@@ -178,10 +183,13 @@ class Receiver:
         publish(doc)
 
     def poll(self):
-        failed = False
+        failed = retry = False
         for marker in sorted(self.markers() - self.seen):
             try:
                 self.receive(marker)
+            except (OSError, subprocess.SubprocessError, http.client.HTTPException):
+                retry = True
+                continue
             except (
                 ValueError,
                 KeyError,
@@ -197,4 +205,4 @@ class Receiver:
             self.seen.add(marker)
         if failed:
             self.status = "invalid"
-        return self.status
+        return "retry" if retry else self.status

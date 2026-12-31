@@ -15,14 +15,15 @@ namespace Venom.QuestScanner
                 ScannerCameraInput.Resolve(false, false, true, true, false, false),
                 ScannerCameraInput.Resolve(true, false, false, true, false, false),
                 ScannerCameraInput.Resolve(true, false, false, false, false, true),
+                ScannerCameraInput.Resolve(true, false, true, false, false, false),
                 ScannerCameraInput.Resolve(true, true, false, true, false, true),
                 ScannerCameraInput.Resolve(true, true, false, true, true, false)
             };
             var expected = new[]
             {
-                ScannerCameraInput.Action.Room, ScannerCameraInput.Action.Start,
-                ScannerCameraInput.Action.Retry, ScannerCameraInput.Action.Select,
-                ScannerCameraInput.Action.Stay, ScannerCameraInput.Action.Stop
+                ScannerCameraInput.Action.Room, ScannerCameraInput.Action.Open,
+                ScannerCameraInput.Action.Confirm, ScannerCameraInput.Action.Select,
+                ScannerCameraInput.Action.Select, ScannerCameraInput.Action.Stay, ScannerCameraInput.Action.Stop
             };
             for (int i = 0; i < actions.Length; i++)
                 if (actions[i] != expected[i])
