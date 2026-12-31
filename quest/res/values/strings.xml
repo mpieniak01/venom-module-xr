@@ -30,6 +30,7 @@
     <string name="scan_token">Quest transfer token</string>
     <string name="scan_send">Send saved map</string>
     <string name="scan_invalid">Map share unavailable. Return to the scanner.</string>
+    <string name="scan_pair_code">Map saved. Approve receipt in Vision on your computer. %1$s</string>
     <string name="scan_pair_invalid">Enter a valid session and Quest transfer token.</string>
     <string name="scan_sending">Sending map…</string>
     <string name="scan_progress">Sent %1$d / %2$d bytes</string>

@@ -229,6 +229,8 @@ try {
   let commitWrites = 0;
   let published = false;
   let interrupted = false;
+  let pollAttempts = 0;
+  let claim;
   const transferToken = "smx2_" + "a".repeat(43);
   const digest = bytes => createHash("sha256").update(bytes).digest("hex");
   await page.unroute("**/*");
@@ -240,10 +242,13 @@ try {
       const body = request.postDataJSON();
       assert.equal(body.device, "web");
       assert.match(body.claim, /^[a-f0-9]{64}$/);
+      claim = body.claim;
       return route.fulfill({ json: { request_id: "b".repeat(32), expires_ms: Date.now() + 60000 } });
     }
     if (url.pathname.endsWith("/quest-pairing/poll")) {
       assert.equal(request.headers().authorization, undefined);
+      assert.deepEqual(request.postDataJSON(), {request_id: "b".repeat(32), claim});
+      if (++pollAttempts === 1) return route.fulfill({status: 503, json: {detail: "unavailable"}});
       return route.fulfill({ json: { status: "approved", session_id: "fixture-session", token: transferToken } });
     }
     assert.equal(url.searchParams.get("source"),"quest");
@@ -282,7 +287,10 @@ try {
   await page.locator("[data-spatial-start]").waitFor();
   assert.equal(await page.locator("[data-scan-token]").isVisible(), false);
   await page.locator("[data-spatial-start]").click();
+  await page.locator("[data-pairing-code]").waitFor();
+  assert.equal(await page.locator("[data-pairing-code]").textContent(), "BBBBBBBB");
   await page.locator('[data-scan-connection="paired"]').waitFor();
+  assert.equal(pollAttempts, 2);
   await page.locator('[data-capture-stage="ready"]').waitFor();
   await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
   await page.locator('[data-capture-stage="captured"]').waitFor();

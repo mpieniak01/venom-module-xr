@@ -10,6 +10,8 @@ final class ScanTransfer {
 
     private ScanTransfer() {}
 
+    static final class Closed extends IOException {}
+
     interface Transport {
         View read() throws IOException;
         View chunk(int seq, byte[] bytes, String sha256) throws IOException;
@@ -55,6 +57,8 @@ final class ScanTransfer {
                 || view.nextSeq < 0 || view.nextSeq > 128
                 || view.receivedBytes < 0 || view.receivedBytes > MAP_BYTES)
             throw new IOException("Invalid transfer receipt");
+        if ("cancelled".equals(view.sessionStatus) || (view.sha256 == null && !"open".equals(view.sessionStatus)))
+            throw new Closed();
     }
 
     private static void verify(View view, String sessionId, String digest, int count, int size) throws IOException {
@@ -84,7 +88,6 @@ final class ScanTransfer {
             progress.sent(bytes.length, bytes.length);
             return before;
         }
-        if (!"open".equals(before.sessionStatus)) throw new IOException("Scan is closed");
         // Replay the complete prefix. The server checks previously staged hashes.
         for (int seq = 0; seq < count; seq++) {
             interrupted();

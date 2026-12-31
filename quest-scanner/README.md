@@ -94,8 +94,7 @@ or relocation across tracking epochs.
    headset connected and developer mode enabled, install the approved,
    separately signed PoC using adb install PATH_TO_APK.
 2. In Vision on the PC create an open scan session with Quest as a geometry
-   contribution and generate a Quest transfer token. Keep the session ID and
-   token available. From Venom XR choose **Room scanner**. The app library also
+   contribution. From Venom XR choose **Room scanner**. The app library also
    allows launching Venom Quest Scan PoC on its own. Use the controllers and a
    clear, safe stationary area.
 3. **Step 1/3 — Room.** Press **A** to start a new scan. Complete Quest Space
@@ -114,8 +113,9 @@ or relocation across tracking epochs.
    local coordinate convention and serves as diagnostic data alongside the map.
    No images or anchor UUIDs are saved.
 6. Press **B** after saving to pass the exact map to the Venom XR pairing
-   activity. Enter the Vision session ID and current Quest token, then select
-   **Send saved map**. The scanner grants a temporary read-only content URI
+   activity. Approve the matching code in Vision on the PC. The launcher
+   sends the map automatically; retry in the app or recover the local JSON
+   through ADB if the connection fails. The scanner grants a temporary read-only content URI
    for the single JSON file. The receiving launcher uses its existing trusted
    HTTPS origin and the token-scoped chunk/commit protocol. SHA-256 receipts
    are checked against the exact saved bytes; retry repeats the original
@@ -210,7 +210,7 @@ qualification and relocalization are still pending. The launcher handoff
 requires its own B4 test with both rebuilt APKs and a live Vision session:
 open the scanner from the launcher, deny/retry Scene permission, complete
 system setup, save, send to a correctly paired session, verify the pending
-map on PC and exercise a wrong/expired token, interrupted transfer, return
+map on PC and exercise an expired or rejected pairing, interrupted transfer, return
 and repeat after relocalization. Point annotations are still separate from
 the native geometry handoff. The environment preview supplies experimental
 sensor observations with separate pose metadata; qualification remains pending.

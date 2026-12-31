@@ -30,6 +30,7 @@
     <string name="scan_token">Token transferu Quest</string>
     <string name="scan_send">Wyślij zapisaną mapę</string>
     <string name="scan_invalid">Mapa niedostępna. Wróć do skanera.</string>
+    <string name="scan_pair_code">Mapa zapisana. Zatwierdź jej odbiór w Vision na komputerze. %1$s</string>
     <string name="scan_pair_invalid">Wpisz poprawną sesję i token transferu Quest.</string>
     <string name="scan_sending">Wysyłam mapę…</string>
     <string name="scan_progress">Wysłano %1$d / %2$d bajtów</string>

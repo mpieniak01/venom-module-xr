@@ -30,6 +30,7 @@
     <string name="scan_token">Quest-Transfer-Token</string>
     <string name="scan_send">Gespeicherte Karte senden</string>
     <string name="scan_invalid">Karte nicht verfügbar. Kehre zum Scanner zurück.</string>
+    <string name="scan_pair_code">Karte gespeichert. Empfang in Vision am PC bestätigen. %1$s</string>
     <string name="scan_pair_invalid">Gib eine gültige Sitzung und einen Quest-Transfer-Token ein.</string>
     <string name="scan_sending">Karte wird gesendet…</string>
     <string name="scan_progress">%1$d / %2$d Byte gesendet</string>

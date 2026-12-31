@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.function.Consumer;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -43,7 +44,7 @@ final class ScanPairing {
         } finally { connection.disconnect(); }
     }
 
-    void awaitApproval() throws IOException {
+    void awaitApproval(Consumer<String> onCode) throws IOException {
         if (token != null) return;
         try {
             if (requestId == null) {
@@ -51,6 +52,7 @@ final class ScanPairing {
                 requestId = registered.getString("request_id");
                 if (!requestId.matches("[a-f0-9]{32}")) throw new IOException("Invalid pairing request");
             }
+            onCode.accept(requestId.substring(0, 8).toUpperCase(java.util.Locale.ROOT));
             long deadline = android.os.SystemClock.elapsedRealtime() + 5 * 60 * 1000;
             while (android.os.SystemClock.elapsedRealtime() < deadline) {
                 if (Thread.currentThread().isInterrupted()) throw new IOException("Pairing interrupted");

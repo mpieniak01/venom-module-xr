@@ -19,27 +19,29 @@
 
 ## Native room scanner with Vision
 
-With both the current Venom XR launcher and the separate native Quest scanner
-APK installed, choose **Room scanner** from the app. In Vision on the PC
-create a Quest geometry scan and generate its transfer token. In the native
-scanner use A to start Quest Space Setup, inspect the overlay, X to save and B
-to open the pairing activity. Enter the session ID and Quest token, and select
-**Send saved map**. A confirmed transfer displays the staged map identity;
-review and finish it in Vision. Select Venom XR menu to return to the launcher
-or Back to return to the scanner. The scanner retains the local JSON and
-diagnostic pose CSV. Only the JSON is transferred. A missing scanner is
-reported in the launcher. See [the scanner build and qualification steps](../quest-scanner/README.md).
+With both the current Venom XR launcher and separate native Quest scanner APK
+installed, choose **Room scanner**. Create a Quest geometry scan in Vision on
+the PC. Use A to start Quest Space Setup, inspect the overlay, X to save and B
+to hand the saved map to Venom XR. Approve the matching connection code on the
+PC. The app transfers the map automatically and reports successful receipt.
+Review and finish the scan in Vision. If pairing fails, retry from the app or
+recover the saved JSON using the documented ADB procedure. Manual session and
+token entry was removed from the native app; the browser retains its recovery
+connection. The scanner preserves the local JSON and diagnostic pose CSV.
+Only the JSON is transferred. A missing scanner is reported in the launcher.
+See [scanner build and recovery steps](../quest-scanner/README.md).
 
 ### Natywny skaner pomieszczeń
 
 Po zainstalowaniu aktualnego launchera Venom XR i osobnego APK skanera wybierz
-**Skaner pomieszczeń**. Na PC utwórz sesję skanu geometrii Quest w Vision i
-wygeneruj token transferu. W goglach naciśnij A (systemowy skan), sprawdź
-geometrię, X (zapis), B (przekazanie do Venom). Wpisz ID sesji oraz token,
-następnie wybierz **Wyślij zapisaną mapę**. Po potwierdzeniu sprawdź mapę
-w Vision i zakończ sesję na PC. Przycisk Menu Venom XR prowadzi do launchera,
-a Wróć do skanera. Mapa pozostaje w stanie pending, w lokalnym
-układzie skanera. Lokalny CSV z pozycjami służy do diagnostyki.
+**Skaner pomieszczeń**. Na PC utwórz skan geometrii Quest w Vision.
+W goglach naciśnij A (systemowy skan), sprawdź geometrię, X (zapis),
+B (przekazanie do Venom). Zatwierdź połączenie z tym samym oznaczeniem na PC.
+Mapa zostanie wysłana automatycznie. Sprawdź ją w Vision i zakończ skan na PC.
+W razie błędu ponów połączenie lub odzyskaj lokalny JSON przez ADB zgodnie
+z instrukcją skanera. Ręczne wpisywanie ID i tokenu w aplikacji natywnej zostało
+usunięte; przeglądarka zachowuje połączenie awaryjne. Lokalny CSV z pozycjami
+służy do diagnostyki.
 
 ## Native scanner remote sensor control
 

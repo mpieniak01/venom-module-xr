@@ -36,6 +36,9 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
   const transfer = useRef<QuestScanTransfer | null>(null);
   const autoPair = useRef<AbortController | null>(null);
   const captureRef = useRef<SceneCapture | null>(null);
+  const autoCredentials = useRef<{sessionId: string; token: string} | null>(null);
+  const pairingCodeRef = useRef('');
+  const [pairingCode, setPairingCode] = useState('');
   const [autoPairState, setAutoPairState] = useState<"idle" | "waiting" | "failed">("idle");
   const connection = useRef<ConnectionState>("manual");
   const [connectionState, setConnectionState] = useState<ConnectionState>("manual");
@@ -102,8 +105,8 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
     changeConnection("manual");
   }
   async function pair(id = sessionId.trim(), secret = token.trim(), automatic = false) {
-    if ((!automatic && busy) || transfer.current || connection.current === "pairing" || connection.current === "uploading") return;
-    if (!automatic) { autoPair.current?.abort(); autoPair.current = null; setAutoPairState("idle"); }
+    if ((!automatic && busy) || transfer.current || connection.current === "pairing" || connection.current === "uploading") return false;
+    if (!automatic) { autoPair.current?.abort(); autoPair.current = null; autoCredentials.current = null; pairingCodeRef.current = ""; setAutoPairState("idle"); }
     disconnect();
     let client;
     try {
@@ -111,12 +114,12 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
       transfer.current = client;
       changeConnection("pairing");
       const view = await client.pair();
-      if (transfer.current !== client) return;
+      if (transfer.current !== client) return false;
       if (view.transfer.committed_sha256) {
         if (captureRef.current) {
           // A retained local capture must match the previously received bytes.
           const verified = await client.upload(captureRef.current, () => {});
-          if (transfer.current !== client) return;
+          if (transfer.current !== client) return false;
           const next = mapReceipt(verified);
           setReceipt(next);
           changeConnection(next.status);
@@ -130,26 +133,39 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
         report({status:"ready"});
         if (automatic && captureRef.current) void upload(captureRef.current);
       }
+      return true;
     } catch (error) {
       if (!client || transfer.current === client) {
         transfer.current?.dispose();
         transfer.current = null;
         showError(error);
       }
+      return false;
     }
   }
   async function autoConnect() {
     if (autoPair.current || transfer.current) return;
     const request = new AbortController();
     autoPair.current = request;
+    pairingCodeRef.current = "";
+    setPairingCode("");
     setAutoPairState("waiting");
     try {
-      const credentials = await requestQuestPairing(request.signal);
+      const credentials = autoCredentials.current ?? await requestQuestPairing(request.signal, code => {
+        if (!request.signal.aborted) {
+          pairingCodeRef.current = code;
+          setPairingCode(code);
+        }
+      });
       if (request.signal.aborted) return;
-      setAutoPairState("idle");
-      await pair(credentials.sessionId, credentials.token, true);
+      pairingCodeRef.current = "";
+      autoCredentials.current = credentials;
+      const connected = await pair(credentials.sessionId, credentials.token, true);
+      if (request.signal.aborted) return;
+      if (connected || connection.current !== "network") autoCredentials.current = null;
+      setAutoPairState(connected ? "idle" : "failed");
     } catch {
-      if (!request.signal.aborted) setAutoPairState("failed");
+      if (!request.signal.aborted) { pairingCodeRef.current = ""; setAutoPairState("failed"); }
     } finally {
       if (autoPair.current === request) autoPair.current = null;
     }
@@ -163,7 +179,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
   }
   async function upload(value: SceneCapture) {
     const client = transfer.current;
-    if (!client || connection.current === "uploading") return;
+    if (!client || ["pairing", "uploading"].includes(connection.current)) return;
     changeConnection("uploading");
     setSentBytes([0,0]);
     try {
@@ -205,7 +221,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
           setStage(value);
           if (value === "captured") setRoomCaptured(true);
         }
-      }, labels, guide, report);
+      }, labels, guide, report, () => pairingCodeRef.current ? words.autoWaiting + " " + pairingCodeRef.current : "");
       if (!operation.signal.aborted) { captureRef.current = result; setCapture(result); }
     } catch (error) {
       if (!operation.signal.aborted) setStage(startFailure(error));
@@ -219,6 +235,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
           setRoomCaptured(false);
           autoPair.current?.abort();
           autoPair.current = null;
+          pairingCodeRef.current = "";
           setAutoPairState("idle");
           report({status:"paused",reason:"quest_capture_ended"});
         }
@@ -263,7 +280,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
           {busy && <button type="button" style={button} onClick={() => controller.current?.abort()}>{labels.cancel}</button>}
           <button type="button" style={button} disabled={locked} onClick={onBack}>{labels.back}</button>
         </div>
-        {autoPairState === "waiting" && <p role="status">{words.autoWaiting}</p>}
+        {autoPairState === "waiting" && <p role="status">{words.autoWaiting} {pairingCode && <strong data-pairing-code>{pairingCode}</strong>}</p>}
         {autoPairState === "failed" && !transfer.current && <div role="status">
           <p>{words.autoFailed}</p>
           <button type="button" style={button} onClick={() => void autoConnect()}>{words.autoRetry}</button>
@@ -305,7 +322,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
           <section data-spatial-files="">
             <h2>{labels.exportTitle}</h2>
             <p>{labels.exportInfo(capture.mapId)}</p>
-            {transfer.current && !committed && <button type="button" style={button} data-scan-upload disabled={uploading}
+            {transfer.current && !committed && <button type="button" style={button} data-scan-upload disabled={pairing || uploading}
               onClick={() => void upload(capture)}>{words.retry}</button>}
             <button type="button" style={button}
               onClick={() => download(capture.mapId + ".map.json", capture.map)}>{labels.downloadMap}</button>
