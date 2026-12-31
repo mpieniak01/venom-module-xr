@@ -187,7 +187,6 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
     captureRef.current = null;
     setCapture(null);
     setRoomCaptured(false);
-    if (!transfer.current) void autoConnect();
     setBusy(true);
     setStage("starting");
     let session: XRSession | null = null;
@@ -200,6 +199,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
         optionalFeatures: ["mesh-detection"],
       });
       if (operation.signal.aborted) return;
+      if (!transfer.current) void autoConnect();
       result = await collectQuestScene(session, operation.signal, (value) => {
         if (!operation.signal.aborted) {
           setStage(value);
