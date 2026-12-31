@@ -235,7 +235,12 @@ def test_monitor_filters_and_recovers(monkeypatch, tmp_path):
     )
     assert watch.read_tracking("adb", "SERIAL") == "unknown"
     report = "100.500 928 W Tracking: Images too dark\nprivate\n101\n"
-    monkeypatch.setattr(watch, "read_state", lambda *args: "mounted")
+
+    def read_state(*args):
+        events.append("state")
+        return "mounted"
+
+    monkeypatch.setattr(watch, "read_state", read_state)
     times = iter((0, 0, 2, 4))
     monkeypatch.setattr(watch.time, "monotonic", lambda: next(times))
     samples = []
@@ -263,7 +268,7 @@ def test_monitor_filters_and_recovers(monkeypatch, tmp_path):
             return "received"
 
     watch.watch(tmp_path, "adb", "SERIAL", 4, Listener())
-    assert events == ["poll", "stamp"] * 2
+    assert events == ["poll", "state", "stamp"] * 2
     assert [s["transfer"] for s in samples] == ["retry", "received"]
     assert samples[1]["tracking"] == "dark"
     assert "private" not in path.read_text()
