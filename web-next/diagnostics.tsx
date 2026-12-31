@@ -149,7 +149,23 @@ const powerLabels = {
   unavailable: "Brak łączności USB z Questem",
   unknown: "Nieznany stan gogli",
 };
+const trackingLabels = {
+  link_prompt: "Okno Quest Link zasłania skaner. Zamknij je w goglach.",
+  static: "Quest czeka na ruch. Unieś gogle i przesuń je powoli w bok.",
+  dark: "Quest zgłasza zbyt ciemny obraz. Doświetl pokój i odsłoń kamery.",
+  rotation: "Tylko obrót. Rozejrzyj się powoli, aby ustalić pozycję.",
+  position: "Pozycja 3D dostępna",
+  scanner: "Skaner aktywny · pozycja 3D dostępna",
+};
+const transferLabels = {
+  waiting: "Oczekiwanie na zapis w goglach",
+  received: "Mapa odebrana w Vision · do weryfikacji",
+  retry: "Sprawdź połączenie USB i Vision. Ponawiam odbiór.",
+  invalid: "Nie można potwierdzić zgodności plików. Ponów zapis.",
+};
 type Source = {
+  tracking?: keyof typeof trackingLabels;
+  transfer?: keyof typeof transferLabels;
   usb?: keyof typeof powerLabels;
   usbReceived?: string;
   attempt?: { received: string; stage: string; error: string; rider?: boolean; focus?: boolean; visible?: boolean };
@@ -254,6 +270,8 @@ function Card({ name, data, source, now }: {
       {usb && <strong style={{ color: usb === "mounted" || usb === "browser" ? "#61f1cf" : "#ffcf84" }}>
         USB · {powerLabels[usb]}
       </strong>}
+      {usb && data.tracking && <div>{trackingLabels[data.tracking]}</div>}
+      {usb && data.transfer && <div>{transferLabels[data.transfer]}</div>}
       {usb === "link" && (
         <div style={{ marginTop: 8 }}>
           Zamknij Quest Link w goglach. Otwórz Meta Quest Browser, wróć do karty Venom XR i wybierz wejście do VR.

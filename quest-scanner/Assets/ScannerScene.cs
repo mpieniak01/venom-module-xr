@@ -36,13 +36,14 @@ namespace Venom.QuestScanner
 
         private bool Tracked()
         {
-            var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
-            return head.isValid && head.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && tracked;
+            return OVRManager.hasInputFocus && ScannerTracking.NativeTracked() &&
+                ScannerTracking.TryUnityPose(out _, out _);
         }
 
         private void Status(string text)
         {
             Debug.Log("VENOM_SCANNER: " + text);
+            if (observationMenu) return;
             if (setupArmed)
             {
                 Hud.text = (snapshot == null ? "1/3  POMIESZCZENIE" : "2/3  SPRAWDŹ PRZEDMIOTY") +
@@ -51,8 +52,8 @@ namespace Venom.QuestScanner
             }
             else if (phase == HardwarePhase.Complete)
             {
-                Hud.text = "3/3  ZAPIS MAPY\n" + text + "\nB · ponów przekazanie   A · nowy skan";
-                guide?.Highlight("B", "A");
+                Hud.text = "3/3  ZAPIS MAPY\n" + text + "\nB · ponów przekazanie   A · nowy odczyt\nY · udostępnij kamery";
+                guide?.Highlight("B", "A", "Y");
             }
             else if (phase == HardwarePhase.Setup || phase == HardwarePhase.Reading)
             {
@@ -62,18 +63,18 @@ namespace Venom.QuestScanner
             else if (phase == HardwarePhase.Verify && snapshot != null)
             {
                 Hud.text = "2/3  SPRAWDŹ PRZEDMIOTY\n" + text +
-                    "\nX · zakończ i zapisz   A · odśwież\nB 2× · popraw skan w Quest";
-                guide?.Highlight("X", "A", "B");
+                    "\nX · zakończ i zapisz   A · odśwież\nB 2× · aktualizuj skan Quest\nY · udostępnij kamery";
+                guide?.Highlight("X", "A", "B", "Y");
             }
             else if (phase == HardwarePhase.Verify)
             {
-                Hud.text = "1/3  POMIESZCZENIE\n" + text + "\nA · ponów odczyt\nB 2× · powtórz skan w Quest";
-                guide?.Highlight("A", "B");
+                Hud.text = "1/3  POMIESZCZENIE\n" + text + "\nA · ponów odczyt\nB 2× · wykonaj skan w Quest\nY · udostępnij kamery";
+                guide?.Highlight("A", "B", "Y");
             }
             else
             {
-                Hud.text = "1/3  POMIESZCZENIE\n" + text + "\nA · rozpocznij skan\nY · kamery (PoC)";
-                guide?.Highlight("A");
+                Hud.text = "1/3  POMIESZCZENIE\n" + text + "\nA · rozpocznij odczyt pokoju\nY · udostępnij kamery RGB i głębi";
+                guide?.Highlight("A", "Y");
             }
         }
 
@@ -82,7 +83,7 @@ namespace Venom.QuestScanner
             if (OVRManager.display != null) OVRManager.display.RecenteredPose += Invalidate;
             Rig.TrackingSpaceChanged += TrackingSpaceChanged;
             guide = new ScannerGuide(Hud.transform);
-            Status("Otwórz skan Quest. Zaznacz ściany i podłogę.");
+            Status("Odczytaj zapisaną geometrię. Jeśli jej brakuje, wykonasz skan Quest.");
         }
 
         private void OnDestroy()
@@ -125,43 +126,46 @@ namespace Venom.QuestScanner
             bool tracked = Tracked();
             if (wasTracked && !tracked) Invalidate();
             wasTracked = tracked;
-            if (!observationMenu && (phase == HardwarePhase.Setup || phase == HardwarePhase.Reading || phase == HardwarePhase.Verify))
+            if (tracked && !observationMenu && phase == HardwarePhase.Verify && snapshot != null)
                 SamplePose();
             if (busy) return;
 
-            bool chooseSensors = OVRInput.GetDown(OVRInput.Button.Four) || Input.GetKeyDown(KeyCode.F6);
-            bool confirmSensors = OVRInput.GetDown(OVRInput.Button.One) || Input.GetKeyDown(KeyCode.F7);
-            bool stopSensors = OVRInput.GetDown(OVRInput.Button.Two) || Input.GetKeyDown(KeyCode.F8);
-            if (observationMenu)
+            bool cameras = OVRInput.GetDown(OVRInput.Button.Four) || Input.GetKeyDown(KeyCode.F6);
+            bool confirm = OVRInput.GetDown(OVRInput.Button.One) || Input.GetKeyDown(KeyCode.F7);
+            bool stop = OVRInput.GetDown(OVRInput.Button.Two) || Input.GetKeyDown(KeyCode.F8);
+            bool alternate = OVRInput.GetDown(OVRInput.Button.Three);
+            var cameraAction = ScannerCameraInput.Resolve(observationMenu, Observation.Armed,
+                cameras, confirm, stop, alternate);
+            if (cameraAction != ScannerCameraInput.Action.Room)
             {
-                if (stopSensors)
+                if (cameraAction == ScannerCameraInput.Action.Stop)
                 {
                     Observation.StopSession();
                     observationMenu = false;
+                    Debug.Log("VENOM_SCANNER: camera stopped");
                     Status("Kamery zatrzymane.");
                     return;
                 }
-                if (!Observation.Armed)
+                if (cameraAction == ScannerCameraInput.Action.Start)
                 {
-                    if (chooseSensors) observationMode = (EnvironmentObservation.Mode)(((int)observationMode + 1) % 3);
-                    if (confirmSensors) Observation.Begin(observationMode);
+                    setupArmed = false;
+                    observationMenu = true;
+                    observationMode = EnvironmentObservation.Mode.Both;
+                    BeginObservation();
                 }
-                Hud.text = Observation.Armed
-                    ? "KAMERY · zdalne sterowanie lokalnego Venoma\n" + Observation.Status + "\nB / F8 · STOP i cofnij zgodę"
-                    : "KAMERY · " + observationMode + "\nY / F6 · tryb   A / F7 · udostępnij pomiary i sterowanie\nB / F8 · anuluj\n" + Observation.Status;
-                return;
-            }
-            if (chooseSensors)
-            {
-                setupArmed = false;
-                observationMenu = true;
-                observationMode = EnvironmentObservation.Mode.Both;
-                guide?.Highlight();
-                Hud.text = "KAMERY · " + observationMode + "\nY / F6 · tryb   A / F7 · udostępnij pomiary i sterowanie\nB / F8 · anuluj";
+                else if (cameraAction == ScannerCameraInput.Action.Retry)
+                    BeginObservation();
+                else if (cameraAction == ScannerCameraInput.Action.Select)
+                    observationMode = (EnvironmentObservation.Mode)(((int)observationMode + 1) % 3);
+                ShowObservation();
                 return;
             }
 
-            if (OVRInput.GetDown(OVRInput.Button.One))
+            bool pcStart = Input.GetKeyDown(KeyCode.F9);
+            bool pcFinish = Input.GetKeyDown(KeyCode.F10);
+            if (pcStart) Debug.Log("VENOM_SCANNER: PC room start");
+            if (pcFinish) Debug.Log("VENOM_SCANNER: PC room finish");
+            if (OVRInput.GetDown(OVRInput.Button.One) || pcStart)
             {
                 setupArmed = false;
                 if (phase == HardwarePhase.Ready || phase == HardwarePhase.Complete)
@@ -186,31 +190,44 @@ namespace Venom.QuestScanner
                     SpaceSetup();
                 }
             }
-            else if (phase == HardwarePhase.Verify && OVRInput.GetDown(OVRInput.Button.Three))
+            else if (phase == HardwarePhase.Verify && (OVRInput.GetDown(OVRInput.Button.Three) || pcFinish))
             {
                 setupArmed = false;
                 Export();
             }
         }
 
+        private void BeginObservation()
+        {
+            Debug.Log("VENOM_SCANNER: camera request mode=" + observationMode);
+            bool accepted = Observation.Begin(observationMode);
+            Debug.Log($"VENOM_SCANNER: camera request accepted={accepted}; status={Observation.Status}");
+        }
+
+        private void ShowObservation()
+        {
+            string mode = observationMode == EnvironmentObservation.Mode.Both ? "RGB i głębia" :
+                observationMode == EnvironmentObservation.Mode.Rgb ? "RGB" : "głębia";
+            Hud.text = "KAMERY · " + mode + "\n" + Observation.Status +
+                (Observation.Armed
+                    ? "\nB · zatrzymaj i cofnij zgodę"
+                    : "\nA · ponów udostępnienie   X · wybierz tryb\nB · wróć do mapy");
+            if (Observation.Armed) guide?.Highlight("B");
+            else guide?.Highlight("A", "X", "B");
+        }
+
         private void SamplePose()
         {
             if (Time.realtimeSinceStartup < nextPoseSample || poseRows.Count >= 7200) return;
             nextPoseSample = Time.realtimeSinceStartup + 0.5f;
-            var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
             bool positionTracked = OVRPlugin.GetNodePositionTracked(OVRPlugin.Node.EyeCenter);
             bool rotationTracked = OVRPlugin.GetNodeOrientationTracked(OVRPlugin.Node.EyeCenter);
-            Vector3 position = default;
-            Quaternion rotation = default;
-            bool valid = Tracked() && positionTracked && rotationTracked &&
-                head.TryGetFeatureValue(CommonUsages.devicePosition, out position) &&
-                head.TryGetFeatureValue(CommonUsages.deviceRotation, out rotation);
+            bool valid = ScannerTracking.TryUnityPose(out Vector3 position, out Quaternion rotation);
+            if (!valid || !positionTracked || !rotationTracked) return;
             string prefix = FormattableString.Invariant($"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()},{Time.realtimeSinceStartup:F3},{trackingEpoch},{(valid ? 1 : 0)}");
-            string row = valid
-                ? prefix + FormattableString.Invariant($",{position.x:F5},{position.y:F5},{position.z:F5},{rotation.x:F6},{rotation.y:F6},{rotation.z:F6},{rotation.w:F6}")
-                : prefix + ",,,,,,,";
+            string row = prefix + FormattableString.Invariant($",{position.x:F5},{position.y:F5},{position.z:F5},{rotation.x:F6},{rotation.y:F6},{rotation.z:F6},{rotation.w:F6}");
             poseRows.Add(row);
-            if (valid) trackedSamples++;
+            trackedSamples++;
             Debug.Log($"VENOM_SCANNER: hardware phase={phase}; position={positionTracked}; rotation={rotationTracked}; pose={row}");
         }
 
@@ -222,16 +239,9 @@ namespace Venom.QuestScanner
                 Status("Po zamknięciu okna ponów A.");
                 return;
             }
-            if (!Tracked())
-            {
-                Status("Rozejrzyj się, aby odzyskać pozycję.");
-                return;
-            }
+            Clear();
             runId = Guid.NewGuid().ToString("N");
-            poseRows.Clear();
-            trackedSamples = 0;
-            nextPoseSample = 0;
-            SpaceSetup();
+            StartCoroutine(AcquireScene());
         }
 
         private async void SpaceSetup()
@@ -251,7 +261,7 @@ namespace Venom.QuestScanner
             if (!success)
             {
                 phase = HardwarePhase.Ready;
-                Status("Skan Quest przerwany. Spróbuj ponownie.");
+                Status("Skan Quest przerwany. Odczytaj zapisaną scenę ponownie.");
                 return;
             }
             StartCoroutine(AcquireScene());
@@ -261,18 +271,47 @@ namespace Venom.QuestScanner
         {
             phase = HardwarePhase.Reading;
             busy = true;
-            Status("Odczyt mapy pokoju…");
-            float deadline = Time.realtimeSinceStartup + 20f;
-            while (!Tracked() && Time.realtimeSinceStartup < deadline) yield return null;
-            if (Tracked())
+            Clear();
+            float start = Time.realtimeSinceStartup;
+            bool localized = false;
+            while (Time.realtimeSinceStartup - start < 90f)
             {
+                var window = new TrackingWindow();
+                Status("Ustalam pozycję 3D. Powoli rozejrzyj się po pokoju.");
+                bool hint = false;
+                while (Time.realtimeSinceStartup - start < 90f &&
+                    !window.Observe(Time.realtimeSinceStartup, trackingEpoch, Tracked()))
+                {
+                    if (!hint && Time.realtimeSinceStartup - start >= 5f)
+                    {
+                        hint = true;
+                        Status("Sprawdź oświetlenie i odsłoń kamery. Odczyt ruszy automatycznie.");
+                    }
+                    yield return null;
+                }
+                if (Time.realtimeSinceStartup - start >= 90f) break;
+                int epoch = trackingEpoch;
+                Debug.Log("VENOM_SCANNER: tracking stable");
                 ReadScene();
                 while (busy) yield return null;
+                if (epoch == trackingEpoch && Tracked())
+                {
+                    localized = true;
+                    poseRows.Clear();
+                    trackedSamples = 0;
+                    nextPoseSample = 0;
+                    if (snapshot != null) SamplePose();
+                    break;
+                }
+                Clear();
+                busy = true;
             }
             busy = false;
             phase = HardwarePhase.Verify;
-            if (snapshot == null)
-                Status("Brak aktualnej mapy. Odśwież odczyt lub powtórz skan.");
+            if (!localized || !Tracked())
+                Status("Brak pozycji 3D. Rozejrzyj się, a następnie ponów odczyt.");
+            else if (snapshot == null)
+                Status("Brak aktualnej mapy. Użyj B, aby wykonać skan Quest.");
             else
                 Status("Obejdź pokój. Sprawdź obrysy przedmiotów.\nJeśli czegoś brakuje, popraw skan w Quest.");
         }
@@ -442,7 +481,7 @@ namespace Venom.QuestScanner
 
         private void Export()
         {
-            if (snapshot == null || !Tracked())
+            if (snapshot == null || !Tracked() || trackedSamples == 0)
             {
                 Status("Najpierw odczytaj pokój.");
                 return;
@@ -454,13 +493,29 @@ namespace Venom.QuestScanner
                     snapshot.Export(snapshotId, observedMs));
                 string poses = "quest-hardware-" + runId + ".csv";
                 File.WriteAllText(Path.Combine(Application.persistentDataPath, poses), PoseHeader + "\n" + string.Join("\n", poseRows));
+                string marker = Path.ChangeExtension(Path.Combine(Application.persistentDataPath, file), ".ready");
+                File.WriteAllText(marker + ".tmp", poses);
+                File.Move(marker + ".tmp", marker);
                 lastSavedMap = file;
                 phase = HardwarePhase.Complete;
                 Status("Mapa i pozycje zapisane w goglach.");
                 Debug.Log($"VENOM_SCANNER: hardware complete map={file}; poses={poses}; layers={snapshot.Layers.Count}; tracked_samples={trackedSamples}");
-                SendToVenom();
+                if (UsbSession()) Status("Mapa zapisana. Sprawdź odbiór USB na komputerze.");
+                else SendToVenom();
             }
             catch (Exception ex) { Debug.LogWarning(ex); Status("Nie udało się zapisać mapy. Spróbuj ponownie."); }
+        }
+
+        private static bool UsbSession()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+            using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+            using var intent = activity.Call<AndroidJavaObject>("getIntent");
+            return intent.Call<bool>("getBooleanExtra", "venom_usb", false);
+#else
+            return false;
+#endif
         }
 
         private void SendToVenom()

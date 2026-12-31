@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { collectQuestScene, startFailure } from "./spatial-capture-session";
+import { collectQuestScene, startFailure, type CaptureDiagnostics } from "./spatial-capture-session";
 import { captureMessage, spatialCaptureLabels, type CaptureStage } from "./spatial-capture-labels";
 import { QuestScanTransfer, TransferError, mapReceipt, requestQuestPairing, type MapReceipt, type Progress } from "./spatial-scan-transfer";
 import { connectionLabel, transferLabels, type ConnectionState } from "./spatial-transfer-labels";
@@ -48,6 +48,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
   const [sentBytes, setSentBytes] = useState<[number,number]>([0,0]);
   const [capability, setCapability] = useState<"checking" | "possible" | "unavailable">("checking");
   const [stage, setStage] = useState<CaptureStage | null>(null);
+  const [diagnostics, setDiagnostics] = useState<CaptureDiagnostics | null>(null);
   const [roomCaptured, setRoomCaptured] = useState(false);
   const [busy, setBusy] = useState(false);
   const [capture, setCapture] = useState<SceneCapture | null>(null);
@@ -203,6 +204,7 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
     captureRef.current = null;
     setCapture(null);
     setRoomCaptured(false);
+    setDiagnostics(null);
     setBusy(true);
     setStage("starting");
     let session: XRSession | null = null;
@@ -221,7 +223,9 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
           setStage(value);
           if (value === "captured") setRoomCaptured(true);
         }
-      }, labels, guide, report, () => pairingCodeRef.current ? words.autoWaiting + " " + pairingCodeRef.current : "");
+      }, labels, guide, report, () => pairingCodeRef.current ? words.autoWaiting + " " + pairingCodeRef.current : "", value => {
+        if (!operation.signal.aborted) setDiagnostics(value);
+      });
       if (!operation.signal.aborted) { captureRef.current = result; setCapture(result); }
     } catch (error) {
       if (!operation.signal.aborted) setStage(startFailure(error));
@@ -252,7 +256,11 @@ export function SpatialCapturePanel({ onBack }: { onBack: () => void }) {
   const step = scanStep(stage, roomCaptured);
   const canStart = !locked && !committed && !(transfer.current && capture) && capability === "possible";
   return (
-    <section data-quest-spatial-capture="" style={{
+    <section data-quest-spatial-capture="" data-spatial-stage={stage ?? "idle"}
+      data-spatial-tracking={diagnostics?.tracking ?? "unavailable"}
+      data-spatial-planes={diagnostics?.planes ?? "unavailable"}
+      data-spatial-meshes={diagnostics?.meshes ?? "unavailable"}
+      data-spatial-accepted={diagnostics?.accepted ?? 0} style={{
       minHeight: "90vh", background: "#040b14", color: "#ebf7ff",
       padding: "24px 16px", textAlign: "center", fontFamily: "system-ui",
     }}>

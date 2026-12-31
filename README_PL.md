@@ -243,6 +243,20 @@ Otwórz podgląd z okna PC. Na komunikat przytrzymaj spację przez sekundę i pu
 
 Aby sprawdzić, czy podłączone gogle są wybudzone, ustaw `ADB` i `ANDROID_SERIAL` na hoście Venoma i uruchom `python scripts/quest_usb_watch.py --seconds 1800` z repozytorium XR. [Monitor PC](http://localhost:3300/xr?monitor=1) pokazuje osobno stan gogli przez USB, fokus karty i sesję WebXR. Odczyt nie wysyła poleceń sterujących. Próbka wygasa po ośmiu sekundach. Jeśli monitor wskazuje Quest Link, wróć w goglach do Meta Quest Browser i tam wejdź do VR. Sama widoczność karty nie potwierdza rozpoczęcia sesji.
 
+#### Odbiór mapy z natywnego skanera Quest 3
+
+1. Sprawdź domyślny pokój w Vision. Odbiornik zapamięta go przy starcie. Na hoście z działającym API Vision na porcie 8800 uruchom z katalogu XR `python scripts/quest_usb_watch.py --receive-maps --seconds 1800`. Ustaw wcześniej `ADB` i `ANDROID_SERIAL` na ścieżkę do ADB i numer sparowanych gogli USB.
+2. W drugim terminalu z tymi samymi zmiennymi uruchom nową sesję skanera z poziomu Bash. Zakończ poprzednią sesję przed uruchomieniem polecenia, ponieważ `-S` zamknie skaner.
+
+   ```bash
+   "$ADB" -s "$ANDROID_SERIAL" shell am start -S -n pl.venom.xr.scan/com.unity3d.player.UnityPlayerGameActivity --ez venom_usb true
+   ```
+
+3. Naciśnij A. Skaner czeka do 90 sekund na dwie sekundy ciągłego śledzenia pozycji i obrotu. Monitor rozróżnia brak ruchu i zbyt ciemny obraz na podstawie bieżących komunikatów Questa. A odczytuje geometrię zapisaną przez system. Aby ją zmienić, wybierz B dwukrotnie w kroku weryfikacji. Po sprawdzeniu obrysu zakończ przyciskiem X.
+4. Poczekaj na potwierdzenie odbioru w monitorze. Odbiornik sprawdza pliki mapy i pozycji, zachowuje je w `~/.local/state/venom-xr/maps/` i przekazuje tylko mapę do lokalnego Vision do weryfikacji. Nie aktywuje jej. Tryb USB pomija automatyczne otwieranie formularza sieciowego.
+
+Monitor domyślnie pomija zapisy sprzed startu. Po przerwaniu odbioru dodaj do polecenia z kroku 1 opcję `--replay quest-<id>.ready` z dokładną nazwą znacznika z katalogu `/sdcard/Android/data/pl.venom.xr.scan/files/`. Najpierw sprawdź, czy domyślny pokój nadal odpowiada zapisowi. Starsze wersje bez znacznika wymagają osobnej weryfikacji pary plików.
+
 ### Rider-Pi na PC · 8G–8I
 
 W panelu Rider wybierz urządzenie fizyczne, w zakładce XR wybierz **Rider-Pi · panel sterowania**. Podgląd nie uzbraja napędu. Zapewnij wolną płaską podłogę, zabezpiecz kabel i zachowaj możliwość zatrzymania robota. Limit wejścia wynosi 25%. Przy świeżym obrazie puść klawisze. Po „Gotowy” naciśnij W lub S. Dodaj A/D, aby jechać po łuku. Strzałki lewo/prawo obracają w miejscu. U przyspiesza. Puść klawisze kierunku, żeby zatrzymać ruch. Q hamuje, B zatrzymuje i rozbraja, Esc zamyka sesję. Po Q lub B puść wszystkie klawisze. Po B zacznij nową sesję. [Mapa sterowania, telemetria i procedura](docs/rider-contract.md).

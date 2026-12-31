@@ -126,6 +126,11 @@ export function hasSceneDetection(frame: XRFrame) {
   return Boolean(planes || meshes);
 }
 
+export function sceneDetectionCounts(frame: XRFrame) {
+  const { planes, meshes } = detectionSets(frame);
+  return { planes: planes?.size ?? null, meshes: meshes?.size ?? null };
+}
+
 export function sceneLayers(frame: XRFrame, reference: XRReferenceSpace) {
   const { planes, meshes } = detectionSets(frame);
   if (!planes && !meshes) throw new CaptureError("unavailable");

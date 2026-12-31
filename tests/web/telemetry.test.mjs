@@ -220,14 +220,19 @@ test("USB foreground mode applies only to Quest and expires without altering his
     assert(await appendRecord({ ...sample, event: "sample", frames: 2 }, dir, true));
     for (const state of ["link", "browser"]) {
       const received = new Date().toISOString();
-      await writeFile(file, JSON.stringify({ state, received }));
+      await writeFile(file, JSON.stringify({ state, received, tracking: "dark", transfer: "received" }));
       const { quest, emulator, other } = await readDashboard(dir);
+      assert.equal(quest.tracking, "dark");
+      assert.equal(quest.transfer, "received");
       assert.equal(quest.usb, state);
       assert.equal(quest.usbReceived, received);
       assert.equal(quest.session.frames, 2);
       assert.equal(emulator.usb, undefined);
       assert.equal(other.usb, undefined);
     }
+    await writeFile(file, JSON.stringify({ state: "mounted", received: new Date().toISOString(), tracking: "private", transfer: "private" }));
+    assert.equal((await readDashboard(dir)).quest.tracking, undefined);
+    assert.equal((await readDashboard(dir)).quest.transfer, undefined);
     await writeFile(file, JSON.stringify({ state: "link", received: new Date(0).toISOString() }));
     assert.equal((await readDashboard(dir)).quest.usb, undefined);
     await writeFile(file, JSON.stringify({ state: "com.oculus.browser", received: new Date().toISOString() }));
