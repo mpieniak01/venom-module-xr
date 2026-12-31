@@ -197,3 +197,47 @@ export class QuestScanTransfer {
       throw new TransferError("conflict");
   }
 }
+
+
+
+/** The PC operator authorizes this request; credentials stay in browser memory. */
+export async function requestQuestPairing(signal: AbortSignal, onCode: (code: string) => void): Promise<{sessionId: string; token: string}> {
+  const claim = Array.from(crypto.getRandomValues(new Uint8Array(32)), value => value.toString(16).padStart(2, "0")).join("");
+  async function post(route: "request" | "poll", body: object) {
+    let response: Response;
+    try {
+      response = await fetch(ROOT + "/quest-pairing/" + route, {
+        method: "POST", cache: "no-store", credentials: "same-origin", redirect: "error",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
+      });
+    } catch {
+      throw new TransferError(signal.aborted ? "denied" : "network");
+    }
+    if (!response.ok) throw new TransferError(response.status === 403 ? "denied" : response.status >= 500 ? "network" : "failed");
+    try { return await response.json(); }
+    catch { throw new TransferError("invalid"); }
+  }
+  const registered = await post("request", {claim, device: "web"});
+  if (typeof registered.request_id !== "string" || !/^[a-f0-9]{32}$/.test(registered.request_id)) throw new TransferError("invalid");
+  onCode(registered.request_id.slice(0, 8).toUpperCase());
+  const deadline = Date.now() + 5 * 60 * 1000;
+  while (!signal.aborted && Date.now() < deadline) {
+    let value;
+    try {
+      value = await post("poll", {request_id: registered.request_id, claim});
+    } catch (error) {
+      if (signal.aborted || !(error instanceof TransferError) || error.issue !== "network") throw error;
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      continue;
+    }
+    if (value.status === "approved") {
+      if (typeof value.session_id !== "string" || !ID.test(value.session_id) ||
+          typeof value.token !== "string" || !TOKEN.test(value.token)) throw new TransferError("invalid");
+      return {sessionId: value.session_id, token: value.token};
+    }
+    if (value.status !== "waiting") throw new TransferError("invalid");
+    await new Promise(resolve => setTimeout(resolve, 2000));
+  }
+  throw new TransferError("denied");
+}

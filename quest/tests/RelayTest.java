@@ -59,6 +59,13 @@ public final class RelayTest {
         request(relay,"POST " + scan + "chunks?source=quest&seq=0",auth+SAME+bearer,400);
         request(relay,"POST " + scan + "chunks?source=quest&seq=0",auth+SAME+bearer+"Content-Type: application/octet-stream\r\n",400);
         request(relay,"POST " + scan + "chunks?source=quest&seq=0",auth+SAME+bearer+"Content-Type: application/octet-stream\r\nX-Chunk-SHA256: "+"a".repeat(64)+"\r\nContent-Length: 1048577\r\n",413);
+        String pairing = "/api/vision/v1/scans/quest-pairing/";
+        check(Relay.allowed("POST", pairing + "request"));
+        check(Relay.allowed("POST", pairing + "poll"));
+        check(!Relay.allowed("POST", pairing + "approve"));
+        check(!Relay.allowed("GET", pairing + "requests"));
+        request(relay,"POST " + pairing + "request",auth,403);
+        request(relay,"POST " + pairing + "poll",auth+SAME+"Content-Length: 4097\r\n",400);
         check(Relay.allowed("GET",scan+"transfer?source=quest"));
         check(Relay.allowed("POST",scan+"progress?source=quest"));
         check(Relay.allowed("POST",scan+"chunks?source=quest&seq=127"));

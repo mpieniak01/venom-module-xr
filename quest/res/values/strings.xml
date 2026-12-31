@@ -25,11 +25,12 @@
     <string name="unshare">Stop sharing</string>
     <string name="scan_open">Room scanner</string>
     <string name="scan_missing">Native Quest scanner is unavailable.</string>
-    <string name="scan_pair">Create a Quest geometry scan in Vision on the PC. Enter its session and transfer token.</string>
+    <string name="scan_pair">Map saved. Approve receipt in Vision on your computer.</string>
     <string name="scan_session">Scan session ID</string>
     <string name="scan_token">Quest transfer token</string>
     <string name="scan_send">Send saved map</string>
     <string name="scan_invalid">Map share unavailable. Return to the scanner.</string>
+    <string name="scan_pair_code">Map saved. Approve receipt in Vision on your computer. %1$s</string>
     <string name="scan_pair_invalid">Enter a valid session and Quest transfer token.</string>
     <string name="scan_sending">Sending map…</string>
     <string name="scan_progress">Sent %1$d / %2$d bytes</string>
@@ -50,4 +51,5 @@
     <string name="capability">This Venom server does not support the selected camera session. Update Vision and try again.</string>
     <string name="retrying_network">Connection interrupted · retrying this session…</string>
     <string name="permission_ready">Camera permission granted. Select Start cameras.</string>
+    <string name="scan_received_simple">Map received. Check it in Vision on your computer.</string>
 </resources>

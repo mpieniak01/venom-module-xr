@@ -25,11 +25,12 @@
     <string name="unshare">Freigabe beenden</string>
     <string name="scan_open">Raumscanner</string>
     <string name="scan_missing">Nativer Quest-Scanner nicht verfügbar.</string>
-    <string name="scan_pair">Erstelle am PC in Vision einen Quest-Geometriescan. Gib Sitzung und Transfer-Token ein.</string>
+    <string name="scan_pair">Karte gespeichert. Empfang in Vision am PC bestätigen.</string>
     <string name="scan_session">Scan-Sitzungs-ID</string>
     <string name="scan_token">Quest-Transfer-Token</string>
     <string name="scan_send">Gespeicherte Karte senden</string>
     <string name="scan_invalid">Karte nicht verfügbar. Kehre zum Scanner zurück.</string>
+    <string name="scan_pair_code">Karte gespeichert. Empfang in Vision am PC bestätigen. %1$s</string>
     <string name="scan_pair_invalid">Gib eine gültige Sitzung und einen Quest-Transfer-Token ein.</string>
     <string name="scan_sending">Karte wird gesendet…</string>
     <string name="scan_progress">%1$d / %2$d Byte gesendet</string>
@@ -50,4 +51,5 @@
     <string name="capability">Dieser Venom-Server unterstützt die ausgewählte Kamerasitzung nicht. Vision aktualisieren und erneut versuchen.</string>
     <string name="retrying_network">Verbindung unterbrochen · Sitzung wird erneut verbunden…</string>
     <string name="permission_ready">Kamera erlaubt. Wähle Kameras starten.</string>
+    <string name="scan_received_simple">Karte empfangen. In Vision am PC prüfen.</string>
 </resources>

@@ -219,9 +219,9 @@ try {
     await page.locator('[data-capture-stage="cancelled"]').waitFor();
     assert.equal(await page.locator('[data-capture-stage="cancelled"]').textContent(), cancelled);
   }
-  assert.deepEqual(requests, []);
+  assert(requests.every(url => ["/api/vision/v1/scans/quest-pairing/request", "/api/vision/v1/taxonomy"].includes(new URL(url).pathname)), JSON.stringify([...new Set(requests)]));
   assert.deepEqual(errors, []);
-  console.log("Quest scene WebXR: real frame adapters, explicit select/finish, downloadable map and headset pose, cancellation, no network");
+  console.log("Quest scene WebXR: real frame adapters, explicit select/finish, downloadable map and headset pose, cancellation, offline capture");
   // A paired Vision operator session receives the exact downloaded geometry.
   const chunks = [];
   let progress = null;
@@ -229,12 +229,28 @@ try {
   let commitWrites = 0;
   let published = false;
   let interrupted = false;
+  let pollAttempts = 0;
+  let claim;
   const transferToken = "smx2_" + "a".repeat(43);
   const digest = bytes => createHash("sha256").update(bytes).digest("hex");
   await page.unroute("**/*");
   await page.route("**/api/vision/v1/scans/**", async route => {
     const request = route.request();
     const url = new URL(request.url());
+    if (url.pathname.endsWith("/quest-pairing/request")) {
+      assert.equal(request.headers().authorization, undefined);
+      const body = request.postDataJSON();
+      assert.equal(body.device, "web");
+      assert.match(body.claim, /^[a-f0-9]{64}$/);
+      claim = body.claim;
+      return route.fulfill({ json: { request_id: "b".repeat(32), expires_ms: Date.now() + 60000 } });
+    }
+    if (url.pathname.endsWith("/quest-pairing/poll")) {
+      assert.equal(request.headers().authorization, undefined);
+      assert.deepEqual(request.postDataJSON(), {request_id: "b".repeat(32), claim});
+      if (++pollAttempts === 1) return route.fulfill({status: 503, json: {detail: "unavailable"}});
+      return route.fulfill({ json: { status: "approved", session_id: "fixture-session", token: transferToken } });
+    }
     assert.equal(url.searchParams.get("source"),"quest");
     assert.equal(url.searchParams.has("token"),false);
     assert.equal(request.headers().authorization,"Bearer " + transferToken);
@@ -268,13 +284,13 @@ try {
     history.replaceState(null,"","/xr?quest=1&session=fixture-session");
     window.mountXR("pl");
   });
-  await page.locator("[data-scan-id]").waitFor();
-  assert.equal(await page.locator("[data-scan-id]").inputValue(),"fixture-session");
-  await page.locator("[data-scan-token]").fill(transferToken);
-  await page.locator("[data-scan-pair]").click();
-  await page.locator('[data-scan-connection="paired"]').waitFor().catch(async error => { console.log(await page.locator("[data-scan-connection]").textContent(), errors); throw error; });
-  assert.equal(await page.locator("[data-scan-token]").inputValue(),"");
+  await page.locator("[data-spatial-start]").waitFor();
+  assert.equal(await page.locator("[data-scan-token]").isVisible(), false);
   await page.locator("[data-spatial-start]").click();
+  await page.locator("[data-pairing-code]").waitFor();
+  assert.equal(await page.locator("[data-pairing-code]").textContent(), "BBBBBBBB");
+  await page.locator('[data-scan-connection="paired"]').waitFor();
+  assert.equal(pollAttempts, 2);
   await page.locator('[data-capture-stage="ready"]').waitFor();
   await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
   await page.locator('[data-capture-stage="captured"]').waitFor();
@@ -293,6 +309,7 @@ try {
   assert.equal(progress.clock_id,"webxr-frame-monotonic");
   assert.equal(progress.pose.kind,"headset");
   await page.evaluate(() => window.mountXR("en"));
+  await page.locator("details").filter({has: page.locator("[data-scan-token]")}).locator("summary").click();
   await page.locator("[data-scan-token]").fill(transferToken);
   await page.locator("[data-scan-pair]").click();
   await page.locator('[data-scan-connection="pending"]').waitFor();
@@ -301,13 +318,14 @@ try {
   assert.equal(commitWrites,1);
   published = true;
   await page.evaluate(() => window.mountXR("de"));
+  await page.locator("details").filter({has: page.locator("[data-scan-token]")}).locator("summary").click();
   await page.locator("[data-scan-token]").fill(transferToken);
   await page.locator("[data-scan-pair]").click();
   await page.locator('[data-scan-connection="published"]').waitFor();
   assert.equal(await page.getByRole("link",{name:"Karte in Vision öffnen"}).getAttribute("href"),"/vision?map=scan-fixture-session-quest&revision=staged");
   assert.equal(commitWrites,1);
   assert.deepEqual(errors,[]);
-  console.log("Quest Vision transfer: token pairing, local pose, interrupted upload, hash retry, commit and pending readback");
+  console.log("Quest Vision transfer: automatic pairing and recovery, local pose, interrupted upload, hash retry, commit and pending readback");
 
 } finally {
   await browser.close();

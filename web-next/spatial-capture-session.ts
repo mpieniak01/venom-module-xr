@@ -23,6 +23,7 @@ export async function collectQuestScene(
   labels: SpatialCaptureLabels,
   guide: ScanGuide,
   report?: (progress: Progress) => void,
+  pairingMessage?: () => string,
 ): Promise<SceneCapture | null> {
   const renderer = new THREE.WebGLRenderer({ alpha: true });
   renderer.xr.enabled = true;
@@ -73,7 +74,8 @@ export async function collectQuestScene(
     const { left, right, actions } = scanActions(guide, currentStage, !!snapshot, annotations.length, limited);
     const message = currentStage === "ready" || currentStage === "captured"
       ? guide.descriptions[step - 1] : currentStage === "tracking" ? guide.tracking : captureMessage(labels, currentStage);
-    const signature = [step, message, actions.join("|"), annotations.length, limited].join("|");
+    const pairing = pairingMessage?.() ?? "";
+    const signature = [step, message, actions.join("|"), annotations.length, limited, pairing].join("|");
     if (signature === lastHud) return;
     lastHud = signature;
     context.fillStyle = "#071728";
@@ -96,7 +98,7 @@ export async function collectQuestScene(
     if (right.length) { context.save(); context.translate(990, 155); drawScanPad(context, false, right); context.restore(); }
     context.fillStyle = "#a5bacd";
     context.font = "22px sans-serif";
-    context.fillText(labels.hudCancel, 230, 330, 750);
+    context.fillText(pairing || labels.hudCancel, 230, 330, 750);
     texture.needsUpdate = true;
   }
   function stage(value: CaptureStage, nextDetail?: number) {

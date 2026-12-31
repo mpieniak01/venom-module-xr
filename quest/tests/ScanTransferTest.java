@@ -93,7 +93,11 @@ public final class ScanTransferTest {
         rejected(() -> upload(server, bytes));
         Server closed = new Server();
         closed.state = "finished";
-        rejected(() -> upload(closed, bytes));
+        try { upload(closed, bytes); throw new AssertionError("Expected closed session"); }
+        catch (ScanTransfer.Closed expected) {}
+        server.state = "cancelled";
+        try { upload(server, bytes); throw new AssertionError("Expected cancelled session"); }
+        catch (ScanTransfer.Closed expected) {}
         equal(0, closed.writes);
         Server wrong = new Server();
         wrong.source = "usb";

@@ -6,6 +6,8 @@ import javax.net.ssl.HttpsURLConnection;
 import org.json.*;
 
 final class ScanHttp implements ScanTransfer.Transport {
+    static final class Denied extends IOException {}
+
     private final String base, token;
 
     ScanHttp(String sessionId, String token) {
@@ -42,6 +44,15 @@ final class ScanHttp implements ScanTransfer.Transport {
                 try (OutputStream out = conn.getOutputStream()) { out.write(bytes); }
             }
             int status = conn.getResponseCode();
+            if (status == 403) throw new Denied();
+            if (status == 409) {
+                // A concurrent session cancellation may reject a chunk before returning its receipt.
+                try (InputStream input = conn.getErrorStream()) {
+                    if (input != null && "scan_not_open".equals(new JSONObject(
+                            new String(readBounded(input, 4096), StandardCharsets.UTF_8)).optString("detail")))
+                        throw new ScanTransfer.Closed();
+                } catch (JSONException invalid) { /* Generic HTTP error below. */ }
+            }
             if (status != 200) throw new IOException("Vision HTTP " + status);
             try (InputStream input = conn.getInputStream()) {
                 return parse(new JSONObject(new String(readBounded(input, 256 * 1024), StandardCharsets.UTF_8)));
