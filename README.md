@@ -73,6 +73,18 @@ Use the left stick for forward, reverse and arcs, or center it and move the righ
 
 To check whether the connected headset is awake, set `ADB` and `ANDROID_SERIAL` on the Venom host and run `python scripts/quest_usb_watch.py --seconds 1800` from the XR repository. The [PC monitor](http://localhost:3300/xr?monitor=1) shows USB power and headset wear separately from browser focus and WebXR. The reader sends no input. Its last sample expires after eight seconds. If the monitor reports Quest Link, return to Meta Quest Browser on the headset and enter VR there. A visible tab alone does not establish a session.
 
+#### Native Quest 3 map reception over USB
+
+Check the default room in Vision before starting `python scripts/quest_usb_watch.py --receive-maps --seconds 1800` on the host running Vision on port 8800. The receiver binds to that room at startup. In a second Bash terminal with the same ADB settings, launch a fresh session after saving previous work. The command stops any existing scanner session.
+
+```bash
+"$ADB" -s "$ANDROID_SERIAL" shell am start -S -n pl.venom.xr.scan/com.unity3d.player.UnityPlayerGameActivity --ez venom_usb true
+```
+
+Press A to read the room saved by Quest. The scanner waits up to 90 seconds for two continuous seconds of position and orientation tracking. The monitor distinguishes stationary initialization from dark images using recent Quest events. Press B twice during verification to update the system room if needed. Finish with X and check the monitor for receipt. USB mode skips the automatic network handoff. The receiver verifies both files, keeps originals under `~/.local/state/venom-xr/maps/` and sends only the pending map to local Vision. It never activates the map.
+
+The receiver skips previous saves by default. To retry an interrupted transfer, confirm the default room and add `--replay quest-<id>.ready` with the exact marker name from `/sdcard/Android/data/pl.venom.xr.scan/files/`. Legacy exports without a marker require separate verification.
+
 ### Manual USB keyboard on Quest 3
 
 Use a clear, level area and keep a local observer able to stop the robot. Close other pilot sessions first. On Windows with Node 22.18+, Python 3 with Tk and Android platform tools, use ADB reverse for port 3300 and open one Quest tab at `http://127.0.0.1:3300/xr?rider=live`. From this module run `node scripts/quest_keys.mjs SERIAL` with the connected headset serial. Add `--preview` for a neutral camera check.

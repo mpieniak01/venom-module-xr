@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { captureScene, captureControls, sceneLayers, hasSceneDetection, CaptureError, type SceneCapture, type SceneLayer } from "./spatial-capture";
+import { captureScene, captureControls, sceneLayers, hasSceneDetection, sceneDetectionCounts, CaptureError, type SceneCapture, type SceneLayer } from "./spatial-capture";
 import { ScenePreview, type SurfaceAnnotation } from "./spatial-scene-preview";
 import { poseProgress, type Progress } from "./spatial-scan-transfer";
 import { captureMessage, type CaptureStage, type SpatialCaptureLabels } from "./spatial-capture-labels";
@@ -16,6 +16,11 @@ export function startFailure(error: unknown): CaptureStage {
 
 type RoomSession = XRSession & { initiateRoomCapture?: () => Promise<void> };
 
+export type CaptureDiagnostics = ReturnType<typeof sceneDetectionCounts> & {
+  tracking: "tracked" | "lost" | "unknown";
+  accepted: number;
+};
+
 export async function collectQuestScene(
   session: XRSession,
   signal: AbortSignal,
@@ -24,6 +29,7 @@ export async function collectQuestScene(
   guide: ScanGuide,
   report?: (progress: Progress) => void,
   pairingMessage?: () => string,
+  onDiagnostics?: (value: CaptureDiagnostics) => void,
 ): Promise<SceneCapture | null> {
   const renderer = new THREE.WebGLRenderer({ alpha: true });
   renderer.xr.enabled = true;
@@ -119,6 +125,7 @@ export async function collectQuestScene(
     if (active && !closing && !paused && !roomPending && session.visibilityState === "visible") {
       // A captured snapshot can only finish under current viewer tracking.
       if (snapshot && !tracking) { stage("tracking"); return; }
+      if (!snapshot && !fresh) return;
       controls.select();
     }
   }
@@ -152,7 +159,7 @@ export async function collectQuestScene(
     fresh = false;
     lastPreview = -Infinity;
     firstFrame = Infinity;
-    stage(success ? "ready" : "setup-failed");
+    stage(success ? "starting" : "setup-failed");
   }
   function ended() {
     if (!closing) {
@@ -212,7 +219,7 @@ export async function collectQuestScene(
     await new Promise<void>(resolve => {
       finish = resolve;
       timeout = setTimeout(() => cancel("unavailable"), 10000);
-      stage("ready");
+      stage("starting");
       renderer.setAnimationLoop((time, frame) => {
         if (closing || !frame || session.visibilityState !== "visible" || roomPending) return;
         try {
@@ -298,10 +305,13 @@ export async function collectQuestScene(
             }
           }
           pendingPoint = undefined;
-          if (report && time - lastReport >= 2000) {
+          if ((report || onDiagnostics) && time - lastReport >= 2000) {
             lastReport = time;
             const status = paused ? "paused" : !tracking || !fresh ? "unavailable" : "capturing";
-            report({status, accepted_count: fresh ? layers.length : 0, ...poseProgress(pose, "local-" + sessionId, time)});
+            const progress = poseProgress(pose, "local-" + sessionId, time);
+            const accepted = fresh ? layers.length : 0;
+            onDiagnostics?.({...sceneDetectionCounts(frame), tracking: progress.pose.tracking, accepted});
+            report?.({status, accepted_count: accepted, ...(status === "unavailable" ? {reason: currentStage} : {}), ...progress});
           }
           drawHud();
           renderer.render(scene, camera);

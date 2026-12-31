@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { captureControls, captureScene, CaptureError } from "../../web-next/spatial-capture.ts";
+import { captureControls, captureScene, CaptureError, sceneDetectionCounts } from "../../web-next/spatial-capture.ts";
 
 const space = {} as XRReferenceSpace;
 const identity = Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
@@ -80,10 +80,13 @@ const errorCode = (issue: string) => (error: unknown) => error instanceof Captur
 test("an explicitly withheld optional mesh capability cannot block a plane snapshot", () => {
   const snapshot = frame({ session: { enabledFeatures: ["local", "plane-detection"] } });
   Object.defineProperty(snapshot, "detectedMeshes", { get() { throw Error("not granted"); } });
+  assert.deepEqual(sceneDetectionCounts(snapshot), { planes: 1, meshes: null });
   assert.equal(read(snapshot).layerCount, 1);
 });
 
 test("missing and empty scene APIs do not create map data", () => {
+  assert.deepEqual(sceneDetectionCounts(frame({ detectedPlanes: undefined, detectedMeshes: undefined })), { planes: null, meshes: null });
+  assert.deepEqual(sceneDetectionCounts(frame({ detectedPlanes: new Set(), detectedMeshes: new Set() })), { planes: 0, meshes: 0 });
   assert.throws(() => read(frame({ detectedPlanes: undefined, detectedMeshes: undefined })), errorCode("unavailable"));
   assert.throws(() => read(frame({ detectedPlanes: new Set(), detectedMeshes: new Set() })), errorCode("empty"));
 });

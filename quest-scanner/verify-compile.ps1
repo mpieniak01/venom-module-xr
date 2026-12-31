@@ -36,7 +36,7 @@ public static class FixtureEntry
     }
 }
 "@ | Set-Content -Encoding utf8 (Join-Path $stage "FixtureEntry.cs")
-& $dotnet $csc /nologo /target:exe /langversion:9 /nostdlib "/out:$stage/Fixture.exe" @refs "$stage/FixtureEntry.cs" "$stage/Assets/ScannerGeometry.cs" "$stage/Assets/ScannerFixture.cs"
+& $dotnet $csc /nologo /target:exe /langversion:9 /nostdlib "/out:$stage/Fixture.exe" @refs "$stage/FixtureEntry.cs" "$stage/Assets/ScannerGeometry.cs" "$stage/Assets/ScannerFixture.cs" "$stage/Assets/ScannerCameraInput.cs" "$stage/Assets/ScannerTracking.cs"
 if ($LASTEXITCODE -ne 0) { throw "Fixture compile failed." }
 $previousMonoPath = $env:MONO_PATH
 try {

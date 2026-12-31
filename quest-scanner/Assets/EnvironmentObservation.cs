@@ -121,7 +121,7 @@ namespace Venom.QuestScanner
                 nextPoll = Time.realtimeSinceStartupAsDouble;
                 leaseUntil = nextPoll + 10.0;
                 Armed = true;
-                Status = "Oczekiwanie na potwierdzenie lokalnego Venoma.";
+                Status = "Łączenie z lokalnym Venomem…";
                 return true;
             }
             catch (Exception ex)
@@ -471,19 +471,26 @@ namespace Venom.QuestScanner
 
         private static bool IsHeadTracked()
         {
-            var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
-            return head.isValid && head.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && tracked &&
-                OVRPlugin.GetNodePositionTracked(OVRPlugin.Node.EyeCenter) &&
-                OVRPlugin.GetNodeOrientationTracked(OVRPlugin.Node.EyeCenter);
+            // Depth projection uses Meta's tracking space, so retain its native tracking gate.
+            return ScannerTracking.NativeTracked();
         }
 
-        private static string Pose()
+        private string lastTrackingReport;
+
+        private void ReportTracking(string provider)
         {
             var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
-            Vector3 p = default;
-            Quaternion q = Quaternion.identity;
-            bool tracked = IsHeadTracked();
-            if (tracked)
+            head.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked);
+            head.TryGetFeatureValue(CommonUsages.trackingState, out InputTrackingState state);
+            string report = $"native_position={OVRPlugin.GetNodePositionTracked(OVRPlugin.Node.EyeCenter)}; native_rotation={OVRPlugin.GetNodeOrientationTracked(OVRPlugin.Node.EyeCenter)}; unity_valid={head.isValid}; unity_tracked={tracked}; unity_state={state}; provider={provider}";
+            if (report == lastTrackingReport) return;
+            lastTrackingReport = report;
+            Debug.Log("VENOM_ENV: tracking " + report);
+        }
+
+        private string Pose()
+        {
+            if (ScannerTracking.NativeTracked())
             {
                 var native = OVRPlugin.GetNodePoseStateRaw(OVRPlugin.Node.EyeCenter, OVRPlugin.Step.Render);
                 var position = native.Pose.Position;
@@ -492,6 +499,8 @@ namespace Venom.QuestScanner
                     orientation.z * orientation.z + orientation.w * orientation.w;
                 if (native.Time > 0 && native.Time < long.MaxValue / 1e9 && Mathf.Abs(norm - 1f) < 0.001f &&
                     Finite(position.x) && Finite(position.y) && Finite(position.z))
+                {
+                    ReportTracking("native");
                     return JsonUtility.ToJson(new PoseRecord {
                         timestamp = new Stamp { ns = ((long)(native.Time * 1e9)).ToString(),
                             clock_domain = "ovr_runtime", kind = "predicted" }, valid = true,
@@ -499,10 +508,11 @@ namespace Venom.QuestScanner
                         position_m = new[] { position.x, position.y, position.z },
                         orientation_xyzw = new[] { orientation.x, orientation.y, orientation.z, orientation.w }
                     });
+                }
             }
-            bool valid = tracked &&
-                head.TryGetFeatureValue(CommonUsages.devicePosition, out p) &&
-                head.TryGetFeatureValue(CommonUsages.deviceRotation, out q);
+            bool valid = ScannerTracking.TryUnityPose(out Vector3 p, out Quaternion q);
+            ReportTracking(valid ? "unity" : "none");
+            if (!valid) { p = default; q = Quaternion.identity; }
             // Reflect the Unity left-handed coordinates into right-handed x-right/y-up/z-back.
             return JsonUtility.ToJson(new PoseRecord {
                 timestamp = Now("sample"), valid = valid, frame_id = "quest_tracking_head",

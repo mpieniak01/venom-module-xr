@@ -110,9 +110,12 @@ try {
   assert(await page.evaluate(() => window.hudText.includes("Spójrz na otoczenie, aby odzyskać pozycję.")));
   assert.equal(await page.locator("[data-spatial-files]").count(), 0);
   await page.evaluate(() => {
-    window.trackingLost = false;
+    // A trigger pressed before a fresh preview must never capture a stale scene.
     window.activeSession.dispatchEvent(new Event("select"));
+    window.trackingLost = false;
   });
+  await page.locator('[data-capture-stage="ready"]').waitFor();
+  await page.evaluate(() => window.activeSession.dispatchEvent(new Event("select")));
   await page.locator('[data-capture-stage="captured"]').waitFor().catch(async error => { console.log(await page.locator("[data-capture-stage]").textContent(), errors); throw error; });
   await page.waitForFunction(() => window.hudText.includes("Krok 2/3 · Oznaczanie przedmiotów") && window.hudText.includes("Chwyt · dodaj punkt") && window.hudText.includes("Spust · zakończ skan"));
   assert.equal(await page.locator("[data-spatial-files]").count(), 0);

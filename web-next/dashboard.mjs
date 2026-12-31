@@ -117,11 +117,14 @@ export async function readDashboard(
   }
   if (files.includes("quest-usb.json")) {
     try {
-      const { state, received } = JSON.parse(await readFile(join(dir, "quest-usb.json"), "utf8"));
+      const { state, received, tracking, transfer } = JSON.parse(await readFile(join(dir, "quest-usb.json"), "utf8"));
       const age = Date.now() - Date.parse(received);
       if (age >= 0 && age < 8000 &&
         ["standby", "mounted", "browser", "link", "unmounted", "override", "unknown", "unavailable"].includes(state))
-        Object.assign(result.quest, { usb: state, usbReceived: received });
+        Object.assign(result.quest, { usb: state, usbReceived: received,
+          ...(["dark", "static", "rotation", "position", "scanner", "link_prompt"].includes(tracking) && { tracking }),
+          ...(["waiting", "received", "retry", "invalid"].includes(transfer) && { transfer }),
+        });
     } catch { /* Optional local reader. A missing sample says nothing about power. */ }
   }
   return result;
