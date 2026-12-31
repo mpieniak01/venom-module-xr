@@ -107,19 +107,42 @@ def document(raw, uid, location):
     return doc
 
 
-def publish(doc):
-    uid = doc["map_id"]
-    if not any(item["map_id"] == uid for item in api("/maps")["maps"]):
-        api("/maps/import", doc)
-    saved = api(f"/maps/{uid}/r1")["document"]
-    if (
-        any(
-            saved[key] != doc[key]
+def map_ids():
+    try:
+        items = api("/maps")["maps"]
+        if isinstance(items, list):
+            ids = [item["map_id"] for item in items]
+            if all(isinstance(uid, str) and uid for uid in ids):
+                return ids
+    except (KeyError, TypeError) as exc:
+        raise OSError("Malformed Vision map list") from exc
+    raise OSError("Malformed Vision map list")
+
+
+def revision_identity(saved):
+    try:
+        fields = tuple(
+            saved[key]
             for key in ("map_id", "revision", "status", "building", "level", "room")
         )
-        or saved["sources"][0]["sha256"] != doc["sources"][0]["sha256"]
-        or len(saved["layers"]) != len(doc["layers"])
-    ):
+        digest = saved["sources"][0]["sha256"]
+        if isinstance(saved["layers"], list) and all(
+            isinstance(field, str) and field for field in (*fields, digest)
+        ):
+            return fields, digest, len(saved["layers"])
+    except (KeyError, TypeError, IndexError) as exc:
+        raise OSError("Malformed Vision map revision") from exc
+    raise OSError("Malformed Vision map revision")
+
+
+def publish(doc):
+    uid = doc["map_id"]
+    if uid not in map_ids():
+        api("/maps/import", doc)
+    response = api(f"/maps/{uid}/r1")
+    if not isinstance(response, dict) or "document" not in response:
+        raise OSError("Missing Vision map revision")
+    if revision_identity(response["document"]) != revision_identity(doc):
         raise ValueError("Conflicting map revision")
 
 

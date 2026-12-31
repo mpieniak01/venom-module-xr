@@ -167,6 +167,34 @@ def test_transient_error_retries(device, monkeypatch):
     assert len(imported) == 1
 
 
+@pytest.mark.parametrize(
+    "reply", [{}, [], {"document": {}}, {"document": {"sources": []}}]
+)
+def test_bad_vision_structure_retries(device, monkeypatch, reply):
+    files, imported, create = device
+    listener = create()
+    files[MARK] = CSV.encode()
+    request = usb.api
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            usb,
+            "api",
+            lambda path, body=None: reply
+            if path.endswith("/r1")
+            else request(path, body),
+        )
+        assert listener.poll() == "retry"
+    assert listener.poll() == "received"
+    assert len(imported) == 1
+
+
+@pytest.mark.parametrize("reply", [{}, [], {"maps": {}}, {"maps": [{}]}])
+def test_malformed_map_list_retries(monkeypatch, reply):
+    monkeypatch.setattr(usb, "api", lambda path: reply)
+    with pytest.raises(OSError):
+        usb.map_ids()
+
+
 def test_detect_incomplete_pull(device, monkeypatch):
     files, imported, create = device
     listener = create()
